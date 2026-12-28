@@ -62,6 +62,10 @@ create table if not exists public.messages (
   read_at       timestamptz    -- other person opened the chat     -> double tick (blue)
 );
 
+-- emoji reaction attached to a message (null = none). Added later with
+-- "if not exists" so this whole file can be re-run on an existing project.
+alter table public.messages add column if not exists reaction text;
+
 create index if not exists messages_room_created_idx on public.messages (room_id, created_at);
 
 -- ---------------------------------------------------------------------
@@ -107,11 +111,16 @@ create trigger room_capacity
 before insert on public.room_members
 for each row execute function public.enforce_room_capacity();
 
--- 2c. THE DISAPPEARING RULE
---     When a new message is inserted, every older message in the same room
---     that the other person has ALREADY SEEN (read_at is set) is deleted
---     silently. A message nobody has seen yet is never deleted.
---     "Seen by both" == the sender wrote it, the receiver's read_at is set.
+-- 2c. THE DISAPPEARING RULE  (one message at a time)
+--     When a new message arrives, ONE older message is deleted silently: the
+--     oldest message in the same room written by the OTHER person that has
+--     already been seen (read_at is set).
+--     - Your own messages never delete each other, so a long message you sent
+--       stays on screen when you send a follow-up; it goes when the other
+--       person replies.
+--     - Deleting one at a time keeps the chat flowing instead of clearing the
+--       whole screen at once.
+--     - A message nobody has seen yet is never deleted.
 create or replace function public.wipe_seen_messages()
 returns trigger
 language plpgsql
@@ -120,9 +129,16 @@ set search_path = public
 as $$
 begin
   delete from public.messages
-   where room_id = new.room_id
-     and id <> new.id
-     and read_at is not null;
+   where id = (
+     select m.id
+       from public.messages m
+      where m.room_id = new.room_id
+        and m.id <> new.id
+        and m.sender_id <> new.sender_id
+        and m.read_at is not null
+      order by m.created_at
+      limit 1
+   );
   return new;
 end $$;
 
@@ -260,6 +276,50 @@ begin
   end if;
 end $$;
 
+-- attach (or clear) one emoji reaction on a message; only room members can
+create or replace function public.set_reaction(p_message uuid, p_emoji text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_room uuid;
+begin
+  select room_id into v_room from public.messages where id = p_message;
+  if v_room is null then
+    raise exception 'message_not_found';
+  end if;
+  if not public.is_room_member(v_room) then
+    raise exception 'not_a_member';
+  end if;
+
+  update public.messages
+     set reaction = nullif(trim(coalesce(p_emoji, '')), '')
+   where id = p_message;
+end $$;
+
+-- manual delete: long-press a message in the app -> Delete
+create or replace function public.delete_message(p_message uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_room uuid;
+begin
+  select room_id into v_room from public.messages where id = p_message;
+  if v_room is null then
+    return;
+  end if;
+  if not public.is_room_member(v_room) then
+    raise exception 'not_a_member';
+  end if;
+
+  delete from public.messages where id = p_message;
+end $$;
+
 -- ---------------------------------------------------------------------
 -- 5. Row Level Security
 -- ---------------------------------------------------------------------
@@ -334,5 +394,21 @@ grant execute on function public.create_room() to authenticated;
 grant execute on function public.join_room(text) to authenticated;
 grant execute on function public.my_room() to authenticated;
 grant execute on function public.leave_room() to authenticated;
+grant execute on function public.set_reaction(uuid, text) to authenticated;
+grant execute on function public.delete_message(uuid) to authenticated;
+
+-- ---------------------------------------------------------------------
+-- 8. Table permissions for the signed-in role
+--    Row Level Security decides WHICH ROWS; these grants decide WHICH
+--    OPERATIONS. Without them every query fails with
+--    "permission denied for table profiles" (code 42501).
+-- ---------------------------------------------------------------------
+
+grant usage on schema public to authenticated;
+
+grant select, insert, update, delete on public.profiles     to authenticated;
+grant select, insert, update, delete on public.rooms        to authenticated;
+grant select, insert, update, delete on public.room_members to authenticated;
+grant select, insert, update, delete on public.messages     to authenticated;
 
 -- Done. Check:  Table Editor should show profiles, rooms, room_members, messages.

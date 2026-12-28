@@ -1,7 +1,7 @@
 name: msg
 description: "Daily News - live India news app with a private, disappearing two-person chat."
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.1.0+2
 
 environment:
   sdk: ^3.14.4

@@ -40,6 +40,7 @@ String dayLabel(DateTime time) {
   final days = today.difference(day).inDays;
   if (days == 0) return 'Today';
   if (days == 1) return 'Yesterday';
+  if (days > 1 && days < 7) return DateFormat('EEEE').format(time);
   return DateFormat('d MMM y').format(time);
 }
 

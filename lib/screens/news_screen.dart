@@ -38,7 +38,10 @@ class _NewsScreenState extends State<NewsScreen> {
     super.initState();
     _load();
     // "Live": refresh quietly every 60 seconds.
-    _timer = Timer.periodic(const Duration(seconds: 60), (_) => _load(silent: true));
+    _timer = Timer.periodic(
+      const Duration(seconds: 60),
+      (_) => _load(silent: true),
+    );
   }
 
   @override
@@ -63,7 +66,9 @@ class _NewsScreenState extends State<NewsScreen> {
         _items = items;
         _updatedAt = DateTime.now();
         _loading = false;
-        _error = items.isEmpty ? 'Could not load news right now. Check your internet and pull down to retry.' : null;
+        _error = items.isEmpty
+            ? 'Could not load news right now. Check your internet and pull down to retry.'
+            : null;
       });
     } catch (_) {
       if (!mounted) return;
@@ -88,13 +93,13 @@ class _NewsScreenState extends State<NewsScreen> {
   }
 
   Future<void> _openHiddenChat() async {
-    final unlocked = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => PinScreen(uid: widget.uid)),
-    );
+    final unlocked = await Navigator.of(
+      context,
+    ).push<bool>(MaterialPageRoute(builder: (_) => PinScreen(uid: widget.uid)));
     if (!mounted || unlocked != true) return;
-    await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => RoomGateScreen(uid: widget.uid)),
-    );
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => RoomGateScreen(uid: widget.uid)));
   }
 
   Future<void> _openArticle(NewsItem item) async {
@@ -207,7 +212,9 @@ class _NewsScreenState extends State<NewsScreen> {
               alignment: Alignment.center,
               padding: const EdgeInsets.symmetric(horizontal: 16),
               decoration: BoxDecoration(
-                color: selected ? AppColors.live : Colors.white.withValues(alpha: 0.10),
+                color: selected
+                    ? AppColors.live
+                    : Colors.white.withValues(alpha: 0.10),
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Text(

@@ -221,7 +221,11 @@ class _PinScreenState extends State<PinScreen> {
                 child: Column(
                   children: [
                     const SizedBox(height: 8),
-                    const Icon(Icons.lock_outline, color: Colors.white, size: 42),
+                    const Icon(
+                      Icons.lock_outline,
+                      color: Colors.white,
+                      size: 42,
+                    ),
                     const SizedBox(height: 14),
                     Text(
                       _title,
@@ -236,7 +240,10 @@ class _PinScreenState extends State<PinScreen> {
                     Text(
                       _subtitle,
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.white.withValues(alpha: 0.75), fontSize: 13),
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.75),
+                        fontSize: 13,
+                      ),
                     ),
                     const SizedBox(height: 26),
                     PinDots(filled: _entered.length),
@@ -246,7 +253,10 @@ class _PinScreenState extends State<PinScreen> {
                       child: Text(
                         _message ?? '',
                         textAlign: TextAlign.center,
-                        style: const TextStyle(color: Color(0xFFFFB4AB), fontSize: 13),
+                        style: const TextStyle(
+                          color: Color(0xFFFFB4AB),
+                          fontSize: 13,
+                        ),
                       ),
                     ),
                   ],

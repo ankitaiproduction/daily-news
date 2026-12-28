@@ -38,7 +38,8 @@ class PinService {
     final h = hash(uid, pin);
     await Supabase.instance.client
         .from('profiles')
-        .update({'pin_hash': h}).eq('id', uid);
+        .update({'pin_hash': h})
+        .eq('id', uid);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_key(uid), h);
   }

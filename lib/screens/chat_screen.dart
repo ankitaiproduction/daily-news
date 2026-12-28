@@ -14,8 +14,12 @@ import 'settings_screen.dart';
 ///
 /// Ticks:  ✓ sent  |  ✓✓ grey delivered  |  ✓✓ blue seen
 /// Header: partner name + online / last seen.
-/// Disappearing: the database deletes a message as soon as a NEW message is
-/// sent and the old one had been seen by both people (read_at set).
+/// Disappearing: the database deletes ONE older message at a time - the oldest
+/// message written by the other person that has already been seen - whenever a
+/// new message arrives. Your own messages never delete each other, so a long
+/// message stays on screen until the other person replies.
+/// Long-press a bubble: 5 emoji reactions + Delete.
+/// Emoji button left of the text field opens the emoji pad.
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key, required this.roomId, required this.roomCode});
 
@@ -59,7 +63,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
 
     _refreshPartner();
-    _partnerTimer = Timer.periodic(const Duration(seconds: 5), (_) => _refreshPartner());
+    _partnerTimer = Timer.periodic(
+      const Duration(seconds: 5),
+      (_) => _refreshPartner(),
+    );
   }
 
   @override
@@ -164,20 +171,231 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       _input.text = text;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Message not sent: ${ChatService.friendlyError(e)}')),
+        SnackBar(
+          content: Text('Message not sent: ${ChatService.friendlyError(e)}'),
+        ),
       );
     } finally {
       if (mounted) setState(() => _sending = false);
     }
   }
 
+  // --------------------------------------------------------------- emoji --
+
+  /// The five reactions shown when a message is long-pressed.
+  static const List<String> _reactionEmojis = ['❤️', '😂', '😮', '😢', '👍'];
+
+  /// Emojis in the pad that opens from the button left of the text field.
+  static const List<String> _emojiPad = [
+    '😀',
+    '😁',
+    '😂',
+    '🤣',
+    '😊',
+    '😍',
+    '🥰',
+    '😘',
+    '😎',
+    '🤔',
+    '😅',
+    '😭',
+    '😡',
+    '🥺',
+    '😴',
+    '🙏',
+    '👍',
+    '👎',
+    '👌',
+    '🤝',
+    '👏',
+    '💪',
+    '❤️',
+    '💔',
+    '🔥',
+    '🎉',
+    '✅',
+    '💯',
+    '✨',
+    '😉',
+    '😋',
+    '🤗',
+    '😜',
+    '🥳',
+    '😇',
+    '😬',
+    '🤫',
+    '🤩',
+    '😌',
+    '😢',
+    '😱',
+    '😤',
+    '🤤',
+    '🤷',
+    '🙈',
+    '👀',
+    '🌙',
+    '☀️',
+  ];
+
+  /// Long-press on a bubble: five emoji reactions + Delete message.
+  Future<void> _showMessageActions(ChatMessage message) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: _reactionEmojis.map((emoji) {
+                    final selected = message.reaction == emoji;
+                    return GestureDetector(
+                      onTap: () {
+                        Navigator.of(sheetContext).pop();
+                        _setReaction(message, selected ? null : emoji);
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: selected
+                              ? const Color(0xFFE7F3EE)
+                              : Colors.transparent,
+                        ),
+                        child: Text(
+                          emoji,
+                          style: const TextStyle(fontSize: 28),
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+                const Divider(height: 24),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(
+                    Icons.delete_outline,
+                    color: AppColors.red,
+                  ),
+                  title: const Text(
+                    'Delete message',
+                    style: TextStyle(color: AppColors.red),
+                  ),
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    _deleteMessage(message);
+                  },
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _setReaction(ChatMessage message, String? emoji) async {
+    try {
+      await ChatService.setReaction(message.id, emoji);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Could not add the reaction: ${ChatService.friendlyError(e)}',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _deleteMessage(ChatMessage message) async {
+    try {
+      await ChatService.deleteMessage(message.id);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Could not delete: ${ChatService.friendlyError(e)}'),
+        ),
+      );
+    }
+  }
+
+  /// Emoji pad: tapping an emoji adds it to the message box.
+  Future<void> _openEmojiPicker() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Tap an emoji to add it to your message',
+                        style: TextStyle(fontSize: 12, color: Colors.black54),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => Navigator.of(sheetContext).pop(),
+                      child: const Text('Done'),
+                    ),
+                  ],
+                ),
+                GridView.count(
+                  crossAxisCount: 8,
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  children: _emojiPad.map((emoji) {
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () {
+                        final text = _input.text + emoji;
+                        _input.value = TextEditingValue(
+                          text: text,
+                          selection: TextSelection.collapsed(
+                            offset: text.length,
+                          ),
+                        );
+                      },
+                      child: Center(
+                        child: Text(
+                          emoji,
+                          style: const TextStyle(fontSize: 24),
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   Future<void> _openSettings() async {
     final leftRoom = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) => SettingsScreen(
-          uid: _myId ?? '',
-          roomCode: widget.roomCode,
-        ),
+        builder: (_) =>
+            SettingsScreen(uid: _myId ?? '', roomCode: widget.roomCode),
       ),
     );
     if (leftRoom == true && mounted) {
@@ -195,26 +413,53 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Room code: ${widget.roomCode}',
-                  style: const TextStyle(fontWeight: FontWeight.w700)),
-              const SizedBox(height: 4),
-              const Text('Only 2 people can be in this room.',
-                  style: TextStyle(fontSize: 13, color: Colors.black54)),
-              const SizedBox(height: 14),
-              const Text('Ticks', style: TextStyle(fontWeight: FontWeight.w700)),
-              const SizedBox(height: 6),
-              _legend(Icons.check, AppColors.tickGrey, 'Sent - it left your phone'),
-              _legend(Icons.done_all, AppColors.tickGrey, 'Delivered - your partner\'s phone received it'),
-              _legend(Icons.done_all, AppColors.tickBlue, 'Seen - your partner opened the chat'),
-              const SizedBox(height: 14),
-              const Text('Disappearing messages',
-                  style: TextStyle(fontWeight: FontWeight.w700)),
+              Text(
+                'Room code: ${widget.roomCode}',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
               const SizedBox(height: 4),
               const Text(
-                'When a new message is sent, every older message that BOTH of you '
-                'have already seen is deleted silently. A message nobody has seen yet '
-                'is never deleted.',
-                style: TextStyle(fontSize: 13, color: Colors.black54, height: 1.35),
+                'Only 2 people can be in this room.',
+                style: TextStyle(fontSize: 13, color: Colors.black54),
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'Ticks',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 6),
+              _legend(
+                Icons.check,
+                AppColors.tickGrey,
+                'Sent - it left your phone',
+              ),
+              _legend(
+                Icons.done_all,
+                AppColors.tickGrey,
+                'Delivered - your partner\'s phone received it',
+              ),
+              _legend(
+                Icons.done_all,
+                AppColors.tickBlue,
+                'Seen - your partner opened the chat',
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'Disappearing messages',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'When a new message arrives, ONE older message that the other '
+                'person has already seen is deleted silently - the oldest one. '
+                'Your own messages never delete each other, so a long message '
+                'stays until the other person replies. Unseen messages are never '
+                'deleted. Long-press a message for emoji reactions or Delete.',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: Colors.black54,
+                  height: 1.35,
+                ),
               ),
             ],
           ),
@@ -260,7 +505,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               backgroundColor: AppColors.blue,
               child: Text(
                 _partnerName.isNotEmpty ? _partnerName[0].toUpperCase() : 'P',
-                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
             const SizedBox(width: 10),
@@ -273,7 +521,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     _partnerName,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                   Text(
                     lastSeenText(_partnerLastSeen),
@@ -281,7 +532,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 12,
-                      color: online ? const Color(0xFF7CF2A0) : Colors.white.withValues(alpha: 0.75),
+                      color: online
+                          ? const Color(0xFF7CF2A0)
+                          : Colors.white.withValues(alpha: 0.75),
                     ),
                   ),
                 ],
@@ -391,13 +644,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             padding: const EdgeInsets.only(bottom: 8),
             child: Center(
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
                   color: const Color(0xFFFFF3CD),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: const Text(
-                  'Messages vanish after both of you have seen them and a new one is sent.',
+                  'Messages vanish one at a time after both of you have seen them. Long-press a message for reactions or Delete.',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 11.5, color: Color(0xFF6B5400)),
                 ),
@@ -408,12 +664,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
         final i = index - 1;
         final message = _messages[i];
-        final showDay = i == 0 || !_sameDay(_messages[i - 1].createdAt, message.createdAt);
+        final showDay =
+            i == 0 || !_sameDay(_messages[i - 1].createdAt, message.createdAt);
 
         return MessageBubble(
           message: message,
           isMe: message.senderId == _myId,
           showDayBefore: showDay,
+          onLongPress: () => _showMessageActions(message),
         );
       },
     );
@@ -424,10 +682,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       top: false,
       child: Container(
         color: AppColors.chatBg,
-        padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+        padding: const EdgeInsets.fromLTRB(4, 4, 8, 8),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
+            IconButton(
+              tooltip: 'Emoji',
+              onPressed: _openEmojiPicker,
+              icon: const Icon(Icons.emoji_emotions_outlined),
+              color: AppColors.tickGrey,
+            ),
             Expanded(
               child: TextField(
                 controller: _input,
@@ -439,7 +703,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 decoration: InputDecoration(
                   hintText: 'Message',
                   fillColor: Colors.white,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(24),
                     borderSide: BorderSide.none,
@@ -456,7 +723,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 style: IconButton.styleFrom(
                   backgroundColor: AppColors.chatGreen,
                   foregroundColor: Colors.white,
-                  disabledBackgroundColor: AppColors.chatGreen.withValues(alpha: 0.4),
+                  disabledBackgroundColor: AppColors.chatGreen.withValues(
+                    alpha: 0.4,
+                  ),
                 ),
                 icon: const Icon(Icons.send_rounded),
               ),

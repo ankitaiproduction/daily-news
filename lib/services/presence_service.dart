@@ -27,9 +27,10 @@ class PresenceService {
     final uid = client.auth.currentUser?.id;
     if (uid == null) return;
     try {
-      await client.from('profiles').update({
-        'last_seen_at': DateTime.now().toUtc().toIso8601String(),
-      }).eq('id', uid);
+      await client
+          .from('profiles')
+          .update({'last_seen_at': DateTime.now().toUtc().toIso8601String()})
+          .eq('id', uid);
     } catch (_) {
       // Offline right now - the next heartbeat will try again.
     }

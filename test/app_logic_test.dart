@@ -3,7 +3,7 @@ import 'package:msg/core/utils.dart';
 import 'package:msg/models/chat_message.dart';
 import 'package:msg/services/news_service.dart';
 
-ChatMessage _msg({String? deliveredAt, String? readAt}) {
+ChatMessage _msg({String? deliveredAt, String? readAt, String? reaction}) {
   return ChatMessage.fromMap({
     'id': 'm1',
     'room_id': 'r1',
@@ -12,6 +12,7 @@ ChatMessage _msg({String? deliveredAt, String? readAt}) {
     'created_at': DateTime.now().toUtc().toIso8601String(),
     'delivered_at': deliveredAt,
     'read_at': readAt,
+    'reaction': reaction,
   });
 }
 
@@ -39,13 +40,21 @@ void main() {
 
   group('presence', () {
     test('online inside 40 seconds, offline after', () {
-      expect(isOnline(DateTime.now().subtract(const Duration(seconds: 10))), isTrue);
-      expect(isOnline(DateTime.now().subtract(const Duration(seconds: 120))), isFalse);
+      expect(
+        isOnline(DateTime.now().subtract(const Duration(seconds: 10))),
+        isTrue,
+      );
+      expect(
+        isOnline(DateTime.now().subtract(const Duration(seconds: 120))),
+        isFalse,
+      );
       expect(isOnline(null), isFalse);
     });
 
     test('last seen text for today', () {
-      final text = lastSeenText(DateTime.now().subtract(const Duration(minutes: 5)));
+      final text = lastSeenText(
+        DateTime.now().subtract(const Duration(minutes: 5)),
+      );
       expect(text, startsWith('last seen today at '));
     });
 
@@ -70,15 +79,57 @@ void main() {
     });
   });
 
+  group('reactions', () {
+    test('no reaction when the column is null or empty', () {
+      expect(_msg().reaction, isNull);
+      expect(_msg(reaction: '').reaction, isNull);
+    });
+
+    test('reaction emoji is read from the row', () {
+      expect(_msg(reaction: '❤️').reaction, '❤️');
+    });
+  });
+
   group('labels', () {
     test('day label is Today for now', () {
       expect(dayLabel(DateTime.now()), 'Today');
     });
 
+    test('yesterday and weekday labels', () {
+      expect(
+        dayLabel(DateTime.now().subtract(const Duration(days: 1))),
+        'Yesterday',
+      );
+      const weekdays = [
+        'Monday',
+        'Tuesday',
+        'Wednesday',
+        'Thursday',
+        'Friday',
+        'Saturday',
+        'Sunday',
+      ];
+      expect(
+        weekdays.contains(
+          dayLabel(DateTime.now().subtract(const Duration(days: 3))),
+        ),
+        isTrue,
+      );
+    });
+
     test('time ago buckets', () {
-      expect(timeAgo(DateTime.now().subtract(const Duration(seconds: 5))), 'just now');
-      expect(timeAgo(DateTime.now().subtract(const Duration(minutes: 5))), '5 min ago');
-      expect(timeAgo(DateTime.now().subtract(const Duration(hours: 3))), '3 hr ago');
+      expect(
+        timeAgo(DateTime.now().subtract(const Duration(seconds: 5))),
+        'just now',
+      );
+      expect(
+        timeAgo(DateTime.now().subtract(const Duration(minutes: 5))),
+        '5 min ago',
+      );
+      expect(
+        timeAgo(DateTime.now().subtract(const Duration(hours: 3))),
+        '3 hr ago',
+      );
     });
   });
 }

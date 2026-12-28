@@ -6,12 +6,17 @@ import 'screens/news_screen.dart';
 import 'services/presence_service.dart';
 import 'services/session_service.dart';
 
+/// Lets the app jump back to the news screen from anywhere (used when the
+/// app goes to the background, so the chat is never the last screen).
+final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
+
 class DailyNewsApp extends StatelessWidget {
   const DailyNewsApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: appNavigatorKey,
       title: AppConfig.appName,
       debugShowCheckedModeBanner: false,
       theme: buildAppTheme(),
@@ -29,7 +34,8 @@ class BootstrapScreen extends StatefulWidget {
   State<BootstrapScreen> createState() => _BootstrapScreenState();
 }
 
-class _BootstrapScreenState extends State<BootstrapScreen> with WidgetsBindingObserver {
+class _BootstrapScreenState extends State<BootstrapScreen>
+    with WidgetsBindingObserver {
   final PresenceService _presence = PresenceService();
 
   String? _uid;
@@ -55,8 +61,13 @@ class _BootstrapScreenState extends State<BootstrapScreen> with WidgetsBindingOb
     if (_uid == null) return;
     if (state == AppLifecycleState.resumed) {
       _presence.start();
-    } else if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) {
+    } else {
+      // Leaving the app (home, recents, another app): close the chat, the PIN
+      // screen and every dialog, so the last screen - and the preview in the
+      // recents screen - is always the news screen. The user has to long-press
+      // the title and enter the PIN again to get back to the chat.
       _presence.stop(touch: true);
+      appNavigatorKey.currentState?.popUntil((route) => route.isFirst);
     }
   }
 
@@ -151,7 +162,11 @@ class SetupNeededScreen extends StatelessWidget {
           Text(
             'One last step: connect the backend',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: AppColors.ink),
+            style: TextStyle(
+              fontSize: 19,
+              fontWeight: FontWeight.w800,
+              color: AppColors.ink,
+            ),
           ),
           SizedBox(height: 10),
           Text(

@@ -138,9 +138,8 @@ class _RoomGateScreenState extends State<RoomGateScreen> {
   Future<void> _copyCode(String code) async {
     await Clipboard.setData(ClipboardData(text: code));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Room code $code copied')),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('Room code $code copied')));
   }
 
   @override
@@ -166,7 +165,11 @@ class _RoomGateScreenState extends State<RoomGateScreen> {
         const Text(
           'A private room for two',
           textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.ink),
+          style: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.w800,
+            color: AppColors.ink,
+          ),
         ),
         const SizedBox(height: 8),
         const Text(
@@ -191,7 +194,13 @@ class _RoomGateScreenState extends State<RoomGateScreen> {
             const Expanded(child: Divider()),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Text('or join with a code', style: TextStyle(color: Colors.black.withValues(alpha: 0.5), fontSize: 12)),
+              child: Text(
+                'or join with a code',
+                style: TextStyle(
+                  color: Colors.black.withValues(alpha: 0.5),
+                  fontSize: 12,
+                ),
+              ),
             ),
             const Expanded(child: Divider()),
           ],
@@ -202,7 +211,11 @@ class _RoomGateScreenState extends State<RoomGateScreen> {
           textCapitalization: TextCapitalization.characters,
           textAlign: TextAlign.center,
           maxLength: 6,
-          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: 6),
+          style: const TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 6,
+          ),
           inputFormatters: [
             FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9]')),
             LengthLimitingTextInputFormatter(6),
@@ -216,7 +229,9 @@ class _RoomGateScreenState extends State<RoomGateScreen> {
         const SizedBox(height: 12),
         FilledButton.tonal(
           onPressed: _busy ? null : _joinRoom,
-          style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
+          style: FilledButton.styleFrom(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+          ),
           child: const Text('Join room'),
         ),
         if (_error != null) ...[
@@ -224,7 +239,10 @@ class _RoomGateScreenState extends State<RoomGateScreen> {
           Text(
             _error!,
             textAlign: TextAlign.center,
-            style: const TextStyle(color: AppColors.red, fontWeight: FontWeight.w600),
+            style: const TextStyle(
+              color: AppColors.red,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ],
         if (_busy) ...[
@@ -241,7 +259,11 @@ class _RoomGateScreenState extends State<RoomGateScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SizedBox(height: 12),
-        const Icon(Icons.meeting_room_outlined, size: 46, color: AppColors.navy),
+        const Icon(
+          Icons.meeting_room_outlined,
+          size: 46,
+          color: AppColors.navy,
+        ),
         const SizedBox(height: 12),
         const Text(
           'Your room code',
@@ -284,11 +306,18 @@ class _RoomGateScreenState extends State<RoomGateScreen> {
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+            const SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
             const SizedBox(width: 12),
             Text(
               'Waiting for your partner to join…',
-              style: TextStyle(fontWeight: FontWeight.w600, color: Colors.black.withValues(alpha: 0.7)),
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                color: Colors.black.withValues(alpha: 0.7),
+              ),
             ),
           ],
         ),

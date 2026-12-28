@@ -28,7 +28,10 @@ class ChatService {
   }
 
   static Future<String> joinRoom(String code) async {
-    final res = await _c.rpc('join_room', params: {'p_code': code.trim().toUpperCase()});
+    final res = await _c.rpc(
+      'join_room',
+      params: {'p_code': code.trim().toUpperCase()},
+    );
     return res.toString();
   }
 
@@ -59,17 +62,32 @@ class ChatService {
   /// Single tick -> double tick (grey): the other phone received it.
   static Future<void> markDelivered(List<String> ids) async {
     if (ids.isEmpty) return;
-    await _c.from('messages').update({
-      'delivered_at': DateTime.now().toUtc().toIso8601String(),
-    }).inFilter('id', ids);
+    await _c
+        .from('messages')
+        .update({'delivered_at': DateTime.now().toUtc().toIso8601String()})
+        .inFilter('id', ids);
   }
 
   /// Double tick (blue): the other person opened the chat and saw it.
   static Future<void> markRead(List<String> ids) async {
     if (ids.isEmpty) return;
-    await _c.from('messages').update({
-      'read_at': DateTime.now().toUtc().toIso8601String(),
-    }).inFilter('id', ids);
+    await _c
+        .from('messages')
+        .update({'read_at': DateTime.now().toUtc().toIso8601String()})
+        .inFilter('id', ids);
+  }
+
+  /// Attach one emoji to a message (pass null to remove it).
+  static Future<void> setReaction(String messageId, String? emoji) async {
+    await _c.rpc(
+      'set_reaction',
+      params: {'p_message': messageId, 'p_emoji': emoji},
+    );
+  }
+
+  /// Manual delete (long-press a message -> Delete message).
+  static Future<void> deleteMessage(String messageId) async {
+    await _c.rpc('delete_message', params: {'p_message': messageId});
   }
 
   /// Turns a Postgres error into a sentence a person can read.

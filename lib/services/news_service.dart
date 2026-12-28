@@ -17,18 +17,34 @@ class NewsCategory {
 /// Free live news from India - plain RSS over HTTPS, no API key, no cost.
 class NewsService {
   static const List<NewsCategory> categories = [
-    NewsCategory('Top', 'https://news.google.com/rss?hl=en-IN&gl=IN&ceid=IN:en'),
-    NewsCategory('India',
-        'https://news.google.com/rss/headlines/section/topic/NATION?hl=en-IN&gl=IN&ceid=IN:en'),
-    NewsCategory('World',
-        'https://news.google.com/rss/headlines/section/topic/WORLD?hl=en-IN&gl=IN&ceid=IN:en'),
-    NewsCategory('Business',
-        'https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=en-IN&gl=IN&ceid=IN:en'),
-    NewsCategory('Tech',
-        'https://news.google.com/rss/headlines/section/topic/TECHNOLOGY?hl=en-IN&gl=IN&ceid=IN:en'),
-    NewsCategory('Sports',
-        'https://news.google.com/rss/headlines/section/topic/SPORTS?hl=en-IN&gl=IN&ceid=IN:en'),
-    NewsCategory('Hindi', 'https://news.google.com/rss?hl=hi-IN&gl=IN&ceid=IN:hi'),
+    NewsCategory(
+      'Top',
+      'https://news.google.com/rss?hl=en-IN&gl=IN&ceid=IN:en',
+    ),
+    NewsCategory(
+      'India',
+      'https://news.google.com/rss/headlines/section/topic/NATION?hl=en-IN&gl=IN&ceid=IN:en',
+    ),
+    NewsCategory(
+      'World',
+      'https://news.google.com/rss/headlines/section/topic/WORLD?hl=en-IN&gl=IN&ceid=IN:en',
+    ),
+    NewsCategory(
+      'Business',
+      'https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=en-IN&gl=IN&ceid=IN:en',
+    ),
+    NewsCategory(
+      'Tech',
+      'https://news.google.com/rss/headlines/section/topic/TECHNOLOGY?hl=en-IN&gl=IN&ceid=IN:en',
+    ),
+    NewsCategory(
+      'Sports',
+      'https://news.google.com/rss/headlines/section/topic/SPORTS?hl=en-IN&gl=IN&ceid=IN:en',
+    ),
+    NewsCategory(
+      'Hindi',
+      'https://news.google.com/rss?hl=hi-IN&gl=IN&ceid=IN:hi',
+    ),
   ];
 
   /// Used when Google News does not answer.
@@ -57,13 +73,15 @@ class NewsService {
   }
 
   Future<List<NewsItem>> _fetchFeed(String url) async {
-    final res = await http.get(
-      Uri.parse(url),
-      headers: const {
-        'User-Agent': 'Mozilla/5.0 (Linux; Android) DailyNews/1.0',
-        'Accept': 'application/rss+xml, application/xml, text/xml, */*',
-      },
-    ).timeout(const Duration(seconds: 15));
+    final res = await http
+        .get(
+          Uri.parse(url),
+          headers: const {
+            'User-Agent': 'Mozilla/5.0 (Linux; Android) DailyNews/1.0',
+            'Accept': 'application/rss+xml, application/xml, text/xml, */*',
+          },
+        )
+        .timeout(const Duration(seconds: 15));
 
     if (res.statusCode != 200) {
       throw Exception('HTTP ${res.statusCode}');
@@ -99,17 +117,20 @@ class NewsService {
       if (summary.toLowerCase().startsWith(title.toLowerCase())) {
         summary = summary.substring(title.length).trim();
       }
-      if (source.isNotEmpty && summary.toLowerCase().startsWith(source.toLowerCase())) {
+      if (source.isNotEmpty &&
+          summary.toLowerCase().startsWith(source.toLowerCase())) {
         summary = summary.substring(source.length).trim();
       }
 
-      items.add(NewsItem(
-        title: title,
-        link: link,
-        source: source.isEmpty ? 'Daily News' : source,
-        summary: summary,
-        publishedAt: _parseDate(_text(node, 'pubDate')),
-      ));
+      items.add(
+        NewsItem(
+          title: title,
+          link: link,
+          source: source.isEmpty ? 'Daily News' : source,
+          summary: summary,
+          publishedAt: _parseDate(_text(node, 'pubDate')),
+        ),
+      );
     }
 
     // Newest first. Items with no date keep the order the feed gave them.
@@ -144,8 +165,14 @@ class NewsService {
         .trim();
   }
 
-  static final DateFormat _rfc822 = DateFormat('EEE, dd MMM yyyy HH:mm:ss Z', 'en_US');
-  static final DateFormat _rfc822Plain = DateFormat('EEE, dd MMM yyyy HH:mm:ss', 'en_US');
+  static final DateFormat _rfc822 = DateFormat(
+    'EEE, dd MMM yyyy HH:mm:ss Z',
+    'en_US',
+  );
+  static final DateFormat _rfc822Plain = DateFormat(
+    'EEE, dd MMM yyyy HH:mm:ss',
+    'en_US',
+  );
 
   /// RSS pubDate looks like "Sun, 27 Dec 2026 18:07:23 +0530" or "... GMT".
   static DateTime? _parseDate(String raw) {

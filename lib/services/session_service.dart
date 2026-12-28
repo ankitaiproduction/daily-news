@@ -15,21 +15,31 @@ class SessionService {
     final res = await _c.auth.signInAnonymously();
     final uid = res.user?.id;
     if (uid == null) {
-      throw Exception('Could not create a session. Is Anonymous sign-in enabled in Supabase?');
+      throw Exception(
+        'Could not create a session. Is Anonymous sign-in enabled in Supabase?',
+      );
     }
     await _ensureProfile(uid);
     return uid;
   }
 
   static Future<void> _ensureProfile(String uid) async {
-    final row = await _c.from('profiles').select('id').eq('id', uid).maybeSingle();
+    final row = await _c
+        .from('profiles')
+        .select('id')
+        .eq('id', uid)
+        .maybeSingle();
     if (row == null) {
       await _c.from('profiles').insert({'id': uid});
     }
   }
 
   static Future<String> myName(String uid) async {
-    final row = await _c.from('profiles').select('display_name').eq('id', uid).maybeSingle();
+    final row = await _c
+        .from('profiles')
+        .select('display_name')
+        .eq('id', uid)
+        .maybeSingle();
     final name = (row?['display_name'] ?? '').toString().trim();
     return name.isEmpty ? 'Partner' : name;
   }

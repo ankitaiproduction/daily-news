@@ -10,16 +10,16 @@
 class AppConfig {
   static const String supabaseUrl = String.fromEnvironment(
     'SUPABASE_URL',
-    defaultValue: 'https://lmczvvpyfrfwiuljarmy.supabase.co',
+    defaultValue: 'https://YOUR_PROJECT_REF.supabase.co',
   );
 
   static const String supabaseAnonKey = String.fromEnvironment(
     'SUPABASE_ANON_KEY',
-    defaultValue: 'sb_publishable_vWgkET-gYxj2GRkj-2pxRw_TR7hoImH',
+    defaultValue: 'YOUR_SUPABASE_ANON_KEY',
   );
 
   static const String appName = 'Daily News';
-  static const String appVersion = '1.0.0';
+  static const String appVersion = '1.1.0';
 
   /// True once both Supabase values have been filled in.
   static bool get isConfigured =>

@@ -9,6 +9,9 @@ class ChatMessage {
   final DateTime? deliveredAt;
   final DateTime? readAt;
 
+  /// One emoji attached to the message (null = no reaction).
+  final String? reaction;
+
   const ChatMessage({
     required this.id,
     required this.roomId,
@@ -17,6 +20,7 @@ class ChatMessage {
     required this.createdAt,
     this.deliveredAt,
     this.readAt,
+    this.reaction,
   });
 
   factory ChatMessage.fromMap(Map<String, dynamic> m) {
@@ -28,6 +32,9 @@ class ChatMessage {
       createdAt: parseTime(m['created_at']) ?? DateTime.now(),
       deliveredAt: parseTime(m['delivered_at']),
       readAt: parseTime(m['read_at']),
+      reaction: (m['reaction'] == null || m['reaction'].toString().isEmpty)
+          ? null
+          : m['reaction'].toString(),
     );
   }
 

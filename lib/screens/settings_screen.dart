@@ -160,7 +160,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ListTile(
                   leading: const Icon(Icons.password),
                   title: const Text('Change PIN'),
-                  subtitle: const Text('The 4-digit password that opens the hidden chat'),
+                  subtitle: const Text(
+                    'The 4-digit password that opens the hidden chat',
+                  ),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: _changePin,
                 ),
@@ -180,7 +182,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           Card(
             child: ListTile(
               leading: const Icon(Icons.logout, color: AppColors.red),
-              title: const Text('Leave room', style: TextStyle(color: AppColors.red)),
+              title: const Text(
+                'Leave room',
+                style: TextStyle(color: AppColors.red),
+              ),
               onTap: _leaveRoom,
             ),
           ),
@@ -190,7 +195,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: ListTile(
               leading: Icon(Icons.newspaper),
               title: Text(AppConfig.appName),
-              subtitle: Text('Version ${AppConfig.appVersion}  ·  com.dailynews.msg'),
+              subtitle: Text(
+                'Version ${AppConfig.appVersion}  ·  com.dailynews.msg',
+              ),
             ),
           ),
           const SizedBox(height: 24),
