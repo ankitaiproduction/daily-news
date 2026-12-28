@@ -19,7 +19,8 @@ jobs:
           if [ ! -f daily_news_msg.zip ]; then echo "Nothing to unpack"; exit 0; fi
           unzip -q daily_news_msg.zip -d _tmp
           cp -a _tmp/daily_news_msg/. .
-          rm -rf _tmp daily_news_msg.zip .github/workflows/unpack.yml
+          rm -rf _tmp daily_news_msg.zip
+          rm -f .github/workflows/build.yml
 
       - name: Commit and push
         run: |
