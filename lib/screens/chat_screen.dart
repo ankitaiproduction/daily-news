@@ -1,0 +1,469 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../core/theme.dart';
+import '../core/utils.dart';
+import '../models/chat_message.dart';
+import '../services/chat_service.dart';
+import '../widgets/message_bubble.dart';
+import 'settings_screen.dart';
+
+/// WhatsApp-style private chat.
+///
+/// Ticks:  ✓ sent  |  ✓✓ grey delivered  |  ✓✓ blue seen
+/// Header: partner name + online / last seen.
+/// Disappearing: the database deletes a message as soon as a NEW message is
+/// sent and the old one had been seen by both people (read_at set).
+class ChatScreen extends StatefulWidget {
+  const ChatScreen({super.key, required this.roomId, required this.roomCode});
+
+  final String roomId;
+  final String roomCode;
+
+  @override
+  State<ChatScreen> createState() => _ChatScreenState();
+}
+
+class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
+  final TextEditingController _input = TextEditingController();
+  final ScrollController _scroll = ScrollController();
+
+  String? _myId;
+  StreamSubscription<List<Map<String, dynamic>>>? _subscription;
+  List<ChatMessage> _messages = const [];
+  String _partnerName = 'Partner';
+  DateTime? _partnerLastSeen;
+  Timer? _partnerTimer;
+  bool _appResumed = true;
+  bool _sending = false;
+  bool _loading = true;
+  String? _loadError;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _myId = Supabase.instance.client.auth.currentUser?.id;
+
+    _subscription = ChatService.watchMessages(widget.roomId).listen(
+      _onMessages,
+      onError: (Object error) {
+        if (!mounted) return;
+        setState(() {
+          _loading = false;
+          _loadError = ChatService.friendlyError(error);
+        });
+      },
+    );
+
+    _refreshPartner();
+    _partnerTimer = Timer.periodic(const Duration(seconds: 5), (_) => _refreshPartner());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _subscription?.cancel();
+    _partnerTimer?.cancel();
+    _input.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _appResumed = state == AppLifecycleState.resumed;
+    if (_appResumed) _markReceivedAsRead();
+  }
+
+  /// Fire-and-forget write that never crashes the screen.
+  Future<void> _quietly(Future<void> Function() action) async {
+    try {
+      await action();
+    } catch (_) {
+      // The next update will retry; the UI stays usable offline.
+    }
+  }
+
+  void _onMessages(List<Map<String, dynamic>> rows) {
+    final list = rows.map(ChatMessage.fromMap).toList()
+      ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+
+    final received = list.where((m) => m.senderId != _myId).toList();
+
+    final toDeliver = received
+        .where((m) => m.deliveredAt == null)
+        .map((m) => m.id)
+        .toList(growable: false);
+    if (toDeliver.isNotEmpty) {
+      _quietly(() => ChatService.markDelivered(toDeliver));
+    }
+
+    final toRead = received
+        .where((m) => m.readAt == null)
+        .map((m) => m.id)
+        .toList(growable: false);
+    if (toRead.isNotEmpty && _appResumed) {
+      _quietly(() => ChatService.markRead(toRead));
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _messages = list;
+      _loading = false;
+      _loadError = null;
+    });
+    _scrollToBottom();
+  }
+
+  void _markReceivedAsRead() {
+    final ids = _messages
+        .where((m) => m.senderId != _myId && m.readAt == null)
+        .map((m) => m.id)
+        .toList(growable: false);
+    if (ids.isEmpty) return;
+    _quietly(() => ChatService.markRead(ids));
+  }
+
+  Future<void> _refreshPartner() async {
+    try {
+      final room = await ChatService.myRoom();
+      if (!mounted || room == null) return;
+      final name = (room['partner_name'] ?? '').toString().trim();
+      setState(() {
+        _partnerName = name.isEmpty ? 'Partner' : name;
+        _partnerLastSeen = parseTime(room['partner_last_seen']);
+      });
+    } catch (_) {
+      // Keep the last known status.
+    }
+  }
+
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_scroll.hasClients) return;
+      _scroll.animateTo(
+        _scroll.position.maxScrollExtent,
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+      );
+    });
+  }
+
+  Future<void> _send() async {
+    final text = _input.text.trim();
+    if (text.isEmpty || _sending) return;
+
+    setState(() => _sending = true);
+    _input.clear();
+    try {
+      await ChatService.sendMessage(widget.roomId, text);
+    } catch (e) {
+      if (!mounted) return;
+      _input.text = text;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Message not sent: ${ChatService.friendlyError(e)}')),
+      );
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _openSettings() async {
+    final leftRoom = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => SettingsScreen(
+          uid: _myId ?? '',
+          roomCode: widget.roomCode,
+        ),
+      ),
+    );
+    if (leftRoom == true && mounted) {
+      Navigator.of(context).pop();
+    }
+  }
+
+  void _showRoomInfo() {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Room info'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Room code: ${widget.roomCode}',
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 4),
+              const Text('Only 2 people can be in this room.',
+                  style: TextStyle(fontSize: 13, color: Colors.black54)),
+              const SizedBox(height: 14),
+              const Text('Ticks', style: TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 6),
+              _legend(Icons.check, AppColors.tickGrey, 'Sent - it left your phone'),
+              _legend(Icons.done_all, AppColors.tickGrey, 'Delivered - your partner\'s phone received it'),
+              _legend(Icons.done_all, AppColors.tickBlue, 'Seen - your partner opened the chat'),
+              const SizedBox(height: 14),
+              const Text('Disappearing messages',
+                  style: TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 4),
+              const Text(
+                'When a new message is sent, every older message that BOTH of you '
+                'have already seen is deleted silently. A message nobody has seen yet '
+                'is never deleted.',
+                style: TextStyle(fontSize: 13, color: Colors.black54, height: 1.35),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _legend(IconData icon, Color color, String text) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Row(
+        children: [
+          Icon(icon, size: 16, color: color),
+          const SizedBox(width: 6),
+          Expanded(child: Text(text, style: const TextStyle(fontSize: 13))),
+        ],
+      ),
+    );
+  }
+
+  bool _sameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+
+  @override
+  Widget build(BuildContext context) {
+    final online = isOnline(_partnerLastSeen);
+
+    return Scaffold(
+      backgroundColor: AppColors.chatBg,
+      appBar: AppBar(
+        titleSpacing: 0,
+        title: Row(
+          children: [
+            CircleAvatar(
+              radius: 18,
+              backgroundColor: AppColors.blue,
+              child: Text(
+                _partnerName.isNotEmpty ? _partnerName[0].toUpperCase() : 'P',
+                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _partnerName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                  ),
+                  Text(
+                    lastSeenText(_partnerLastSeen),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: online ? const Color(0xFF7CF2A0) : Colors.white.withValues(alpha: 0.75),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.more_vert),
+            onSelected: (value) {
+              if (value == 'info') _showRoomInfo();
+              if (value == 'settings') _openSettings();
+            },
+            itemBuilder: (context) => const [
+              PopupMenuItem(
+                value: 'info',
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.info_outline),
+                  title: Text('Room info'),
+                ),
+              ),
+              PopupMenuItem(
+                value: 'settings',
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.settings_outlined),
+                  title: Text('Settings'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Expanded(child: _buildMessages()),
+          _buildInputBar(),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMessages() {
+    if (_loading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (_loadError != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.error_outline, size: 40, color: Colors.black26),
+              const SizedBox(height: 10),
+              Text(_loadError!, textAlign: TextAlign.center),
+              const SizedBox(height: 12),
+              FilledButton(
+                onPressed: () => setState(() {
+                  _loading = true;
+                  _loadError = null;
+                }),
+                child: const Text('Retry'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (_messages.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.lock_outline, size: 44, color: Colors.black26),
+              const SizedBox(height: 12),
+              Text(
+                'No messages yet. Say hi to $_partnerName.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 15, color: Colors.black54),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Messages vanish once both of you have seen them and a new message is sent.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12.5, color: Colors.black38),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return ListView.builder(
+      controller: _scroll,
+      padding: const EdgeInsets.fromLTRB(6, 8, 6, 10),
+      itemCount: _messages.length + 1,
+      itemBuilder: (context, index) {
+        if (index == 0) {
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Center(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF3CD),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Text(
+                  'Messages vanish after both of you have seen them and a new one is sent.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 11.5, color: Color(0xFF6B5400)),
+                ),
+              ),
+            ),
+          );
+        }
+
+        final i = index - 1;
+        final message = _messages[i];
+        final showDay = i == 0 || !_sameDay(_messages[i - 1].createdAt, message.createdAt);
+
+        return MessageBubble(
+          message: message,
+          isMe: message.senderId == _myId,
+          showDayBefore: showDay,
+        );
+      },
+    );
+  }
+
+  Widget _buildInputBar() {
+    return SafeArea(
+      top: false,
+      child: Container(
+        color: AppColors.chatBg,
+        padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _input,
+                minLines: 1,
+                maxLines: 5,
+                textCapitalization: TextCapitalization.sentences,
+                textInputAction: TextInputAction.send,
+                onSubmitted: (_) => _send(),
+                decoration: InputDecoration(
+                  hintText: 'Message',
+                  fillColor: Colors.white,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(24),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            SizedBox(
+              width: 46,
+              height: 46,
+              child: IconButton(
+                onPressed: _sending ? null : _send,
+                style: IconButton.styleFrom(
+                  backgroundColor: AppColors.chatGreen,
+                  foregroundColor: Colors.white,
+                  disabledBackgroundColor: AppColors.chatGreen.withValues(alpha: 0.4),
+                ),
+                icon: const Icon(Icons.send_rounded),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

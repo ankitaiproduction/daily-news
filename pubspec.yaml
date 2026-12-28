@@ -1,0 +1,43 @@
+name: msg
+description: "Daily News - live India news app with a private, disappearing two-person chat."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # Material widgets (Flutter 3.50 moved Material into this package)
+  material_ui: ^1.1.0
+
+  # Backend: Postgres, Realtime and anonymous sign-in (Supabase free plan)
+  supabase_flutter: ^2.15.0
+
+  # Live news: RSS over HTTPS, parsed with xml (no API key)
+  http: ^1.2.2
+  xml: ^6.5.0
+
+  # Local storage for the PIN hash cache
+  shared_preferences: ^2.5.0
+
+  # Open a news article in the phone browser
+  url_launcher: ^6.3.1
+
+  # SHA-256 for the PIN hash
+  crypto: ^3.0.5
+
+  # Date and time formatting (message time, last seen)
+  intl: ^0.20.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/logo/
