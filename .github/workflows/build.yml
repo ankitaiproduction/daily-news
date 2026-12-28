@@ -11,6 +11,12 @@ on:
 permissions:
   contents: write
 
+# An upload starts the build twice (the push, and the Unpack workflow finishing).
+# This keeps only the newest run, so one upload = one build = one Mac job.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   android:
     name: Android APK
@@ -62,7 +68,10 @@ jobs:
 
   ios:
     name: iOS build (no code signing)
-    runs-on: macos-latest
+    # Apple-silicon macos-latest is badly over-subscribed right now and jobs
+    # sit in the queue for 15+ minutes; the Intel image starts straight away.
+    runs-on: macos-15-intel
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
