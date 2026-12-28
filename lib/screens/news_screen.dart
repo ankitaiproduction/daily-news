@@ -14,6 +14,12 @@ import 'room_gate_screen.dart';
 
 /// Main screen: live news from India.
 /// Long-press the centred title "Daily News" to reach the hidden chat.
+///
+/// Refreshing rules:
+///   * pull down anywhere on the list, or tap the refresh icon in the top bar;
+///   * the newest request always wins, an older one is thrown away;
+///   * a failed refresh never empties the screen - the stories already on
+///     screen stay, and the person is simply told to check the internet.
 class NewsScreen extends StatefulWidget {
   const NewsScreen({super.key, required this.uid});
 
@@ -23,71 +29,125 @@ class NewsScreen extends StatefulWidget {
   State<NewsScreen> createState() => _NewsScreenState();
 }
 
-class _NewsScreenState extends State<NewsScreen> {
+class _NewsScreenState extends State<NewsScreen> with WidgetsBindingObserver {
   final NewsService _news = NewsService();
 
   int _categoryIndex = 0;
+  int _listVersion = 0;
+  int _requestId = 0;
+
   List<NewsItem> _items = const [];
   bool _loading = true;
-  String? _error;
+  bool _refreshing = false;
+  bool _offline = false;
   DateTime? _updatedAt;
   Timer? _timer;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+
+    // Whatever was downloaded last time shows up instantly.
+    final cached = NewsService.cachedFor(NewsService.categories[_categoryIndex]);
+    if (cached != null && cached.items.isNotEmpty) {
+      _items = cached.items;
+      _updatedAt = cached.updatedAt;
+      _loading = false;
+    }
+
     _load();
-    // "Live": refresh quietly every 60 seconds.
+    _startTimer();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      // Back in the app: pick up anything new straight away.
+      _startTimer();
+      _load(silent: true);
+    } else {
+      _timer?.cancel();
+      _timer = null;
+    }
+  }
+
+  void _startTimer() {
+    _timer?.cancel();
+    // "Live": refresh quietly every 60 seconds while the screen is open.
     _timer = Timer.periodic(
       const Duration(seconds: 60),
       (_) => _load(silent: true),
     );
   }
 
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
+  Future<void> _load({bool silent = false, bool force = false}) async {
+    final requestId = ++_requestId;
+    final category = NewsService.categories[_categoryIndex];
 
-  Future<void> _load({bool silent = false}) async {
     if (!silent) {
       setState(() {
-        _loading = _items.isEmpty;
-        _error = null;
+        _refreshing = true;
+        if (_items.isEmpty) _loading = true;
       });
     }
 
-    final category = NewsService.categories[_categoryIndex];
+    NewsFeedResult result;
     try {
-      final items = await _news.fetch(category);
-      if (!mounted) return;
-      setState(() {
-        _items = items;
-        _updatedAt = DateTime.now();
-        _loading = false;
-        _error = items.isEmpty
-            ? 'Could not load news right now. Check your internet and pull down to retry.'
-            : null;
-      });
+      result = await _news.fetch(category, force: force);
     } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        if (_items.isEmpty) {
-          _error = 'Could not load news right now. Check your internet and pull down to retry.';
-        }
-      });
+      result = const NewsFeedResult(items: [], updatedAt: null, fresh: false);
     }
+
+    // A newer request started while this one was on the way - drop this one.
+    if (!mounted || requestId != _requestId) return;
+
+    final got = result.items;
+    setState(() {
+      _refreshing = false;
+      _loading = false;
+      if (got.isNotEmpty) {
+        _items = got;
+        _updatedAt = result.updatedAt ?? DateTime.now();
+        _offline = false;
+      } else {
+        // Keep the stories that are already on screen.
+        _offline = true;
+      }
+    });
+
+    if (!silent && got.isEmpty && _items.isNotEmpty) {
+      _toast('Check your internet connection.');
+    }
+  }
+
+  void _toast(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(text), duration: const Duration(seconds: 3)),
+      );
   }
 
   void _selectCategory(int index) {
     if (index == _categoryIndex) return;
+    final category = NewsService.categories[index];
+    final cached = NewsService.cachedFor(category);
     setState(() {
       _categoryIndex = index;
-      _items = const [];
-      _loading = true;
-      _error = null;
+      _listVersion++;
+      _items = cached?.items ?? const [];
+      _updatedAt = cached?.updatedAt;
+      _offline = false;
+      _loading = _items.isEmpty;
     });
     _load();
   }
@@ -107,16 +167,9 @@ class _NewsScreenState extends State<NewsScreen> {
     if (uri == null) return;
     try {
       final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-      if (!opened && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not open this article link.')),
-        );
-      }
+      if (!opened && mounted) _toast('Could not open this story.');
     } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not open this article link.')),
-      );
+      if (mounted) _toast('Could not open this story.');
     }
   }
 
@@ -144,71 +197,140 @@ class _NewsScreenState extends State<NewsScreen> {
         actions: [
           IconButton(
             tooltip: 'Refresh',
-            icon: const Icon(Icons.refresh),
-            onPressed: () => _load(),
+            onPressed: _refreshing ? null : () => _load(force: true),
+            icon: _refreshing
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.4,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Icon(Icons.refresh),
           ),
         ],
       ),
       body: Column(
         children: [
-          _buildLiveStrip(),
-          _buildCategoryChips(),
-          Expanded(child: _buildList()),
+          _buildHeader(),
+          Expanded(
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 240),
+              switchInCurve: Curves.easeOut,
+              child: _buildBody(),
+            ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildLiveStrip() {
+  Widget _buildHeader() {
     return Container(
-      width: double.infinity,
-      color: AppColors.navy,
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [AppColors.navy, Color(0xFF14366A)],
+        ),
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(22)),
+        boxShadow: [
+          BoxShadow(
+            color: Color(0x330B2447),
+            blurRadius: 14,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [_buildLiveStrip(), _buildCategoryChips()],
+      ),
+    );
+  }
+
+  Widget _buildLiveStrip() {
+    final updated = _updatedAt == null
+        ? 'India news, updating'
+        : 'Updated ${clockTime(_updatedAt!)}';
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 12, 12),
       child: Row(
         children: [
           const LiveBadge(),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(
-              _updatedAt == null
-                  ? 'India news, updating'
-                  : 'Updated ${clockTime(_updatedAt!)}',
-              style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.85),
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 220),
+              child: Text(
+                updated,
+                key: ValueKey(updated),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.85),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
             ),
           ),
-          Text(
-            'INDIA',
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.55),
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 1.2,
+          if (_offline)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.wifi_off_rounded, size: 13, color: Colors.white),
+                  SizedBox(width: 4),
+                  Text(
+                    'Check internet',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else
+            Text(
+              'INDIA',
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.55),
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 1.2,
+              ),
             ),
-          ),
         ],
       ),
     );
   }
 
   Widget _buildCategoryChips() {
-    return Container(
-      color: AppColors.navy,
+    return SizedBox(
       height: 46,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
         itemCount: NewsService.categories.length,
         separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, index) {
           final selected = index == _categoryIndex;
           final label = NewsService.categories[index].label;
           return GestureDetector(
+            behavior: HitTestBehavior.opaque,
             onTap: () => _selectCategory(index),
-            child: Container(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeOut,
               alignment: Alignment.center,
               padding: const EdgeInsets.symmetric(horizontal: 16),
               decoration: BoxDecoration(
@@ -216,13 +338,22 @@ class _NewsScreenState extends State<NewsScreen> {
                     ? AppColors.live
                     : Colors.white.withValues(alpha: 0.10),
                 borderRadius: BorderRadius.circular(20),
+                boxShadow: selected
+                    ? [
+                        BoxShadow(
+                          color: AppColors.live.withValues(alpha: 0.35),
+                          blurRadius: 10,
+                          offset: const Offset(0, 3),
+                        ),
+                      ]
+                    : null,
               ),
               child: Text(
                 label,
                 style: TextStyle(
                   color: Colors.white,
                   fontSize: 13,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
                 ),
               ),
             ),
@@ -232,33 +363,58 @@ class _NewsScreenState extends State<NewsScreen> {
     );
   }
 
-  Widget _buildList() {
-    if (_loading) {
-      return const Center(child: CircularProgressIndicator());
-    }
+  Widget _buildBody() {
+    if (_loading && _items.isEmpty) return const _NewsSkeleton();
 
-    if (_error != null && _items.isEmpty) {
+    if (_items.isEmpty) {
       return RefreshIndicator(
-        onRefresh: _load,
+        key: const ValueKey('news-empty'),
+        onRefresh: () => _load(force: true),
+        color: AppColors.navy,
+        backgroundColor: Colors.white,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
-            const SizedBox(height: 120),
-            const Icon(Icons.wifi_off, size: 48, color: Colors.black26),
-            const SizedBox(height: 12),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 32),
-              child: Text(
-                _error!,
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.black54),
+            const SizedBox(height: 110),
+            const Icon(Icons.wifi_off_rounded, size: 52, color: Colors.black26),
+            const SizedBox(height: 14),
+            const Text(
+              'Check your internet connection',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: AppColors.ink,
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 6),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 32),
+              child: Text(
+                'Pull down to refresh, or tap the button below.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 13, color: Colors.black54),
+              ),
+            ),
+            const SizedBox(height: 18),
             Center(
-              child: FilledButton(
-                onPressed: () => _load(),
-                child: const Text('Try again'),
+              child: FilledButton.icon(
+                onPressed: _refreshing ? null : () => _load(force: true),
+                icon: _refreshing
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.refresh),
+                label: const Text('Refresh'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.navy,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 22,
+                    vertical: 14,
+                  ),
+                ),
               ),
             ),
           ],
@@ -267,16 +423,97 @@ class _NewsScreenState extends State<NewsScreen> {
     }
 
     return RefreshIndicator(
-      onRefresh: _load,
+      key: ValueKey('news-list-$_categoryIndex-$_listVersion'),
+      onRefresh: () => _load(force: true),
+      color: AppColors.navy,
+      backgroundColor: Colors.white,
+      displacement: 36,
       child: ListView.separated(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 28),
         itemCount: _items.length,
         separatorBuilder: (_, _) => const SizedBox(height: 10),
         itemBuilder: (context, index) {
           final item = _items[index];
           return NewsCard(item: item, onTap: () => _openArticle(item));
         },
+      ),
+    );
+  }
+}
+
+/// Placeholder cards shown while the first load is on its way.
+class _NewsSkeleton extends StatelessWidget {
+  const _NewsSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 260),
+      builder: (context, value, child) =>
+          Opacity(opacity: value, child: child),
+      child: ListView.separated(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 28),
+        itemCount: 6,
+        separatorBuilder: (_, _) => const SizedBox(height: 10),
+        itemBuilder: (_, _) => const _SkeletonCard(),
+      ),
+    );
+  }
+}
+
+class _SkeletonCard extends StatelessWidget {
+  const _SkeletonCard();
+
+  static const Color _tone = Color(0xFFE4E9F2);
+
+  Widget _bar(double width, double height) {
+    return Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: _tone,
+        borderRadius: BorderRadius.circular(6),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 26,
+                height: 26,
+                decoration: BoxDecoration(
+                  color: _tone,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+              const SizedBox(width: 8),
+              _bar(90, 10),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _bar(double.infinity, 14),
+          const SizedBox(height: 8),
+          _bar(210, 14),
+          const SizedBox(height: 12),
+          _bar(double.infinity, 10),
+          const SizedBox(height: 6),
+          _bar(150, 10),
+        ],
       ),
     );
   }

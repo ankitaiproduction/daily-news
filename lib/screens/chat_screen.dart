@@ -8,16 +8,19 @@ import '../core/utils.dart';
 import '../models/chat_message.dart';
 import '../services/chat_service.dart';
 import '../widgets/message_bubble.dart';
+import '../widgets/pop_in.dart';
 import 'settings_screen.dart';
 
 /// WhatsApp-style private chat.
 ///
 /// Ticks:  ✓ sent  |  ✓✓ grey delivered  |  ✓✓ blue seen
-/// Header: partner name + online / last seen.
+/// Header: partner name + online / last seen, a refresh button, and the 3-dot
+///         menu (room info, settings).
 /// Disappearing: the database deletes ONE older message at a time - the oldest
 /// message written by the other person that has already been seen - whenever a
 /// new message arrives. Your own messages never delete each other, so a long
-/// message stays on screen until the other person replies.
+/// message stays on screen until the other person replies. A message that
+/// vanishes fades out instead of blinking away.
 /// Long-press a bubble: 5 emoji reactions + Delete.
 /// Emoji button left of the text field opens the emoji pad.
 class ChatScreen extends StatefulWidget {
@@ -43,7 +46,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   bool _appResumed = true;
   bool _sending = false;
   bool _loading = true;
+  bool _refreshing = false;
   String? _loadError;
+
+  /// Messages that just vanished: kept on screen for a moment so they can
+  /// fade out, then dropped.
+  final Map<String, ChatMessage> _vanishing = {};
+  final List<Timer> _vanishTimers = [];
 
   @override
   void initState() {
@@ -51,17 +60,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _myId = Supabase.instance.client.auth.currentUser?.id;
 
-    _subscription = ChatService.watchMessages(widget.roomId).listen(
-      _onMessages,
-      onError: (Object error) {
-        if (!mounted) return;
-        setState(() {
-          _loading = false;
-          _loadError = ChatService.friendlyError(error);
-        });
-      },
-    );
-
+    _startWatching();
     _refreshPartner();
     _partnerTimer = Timer.periodic(
       const Duration(seconds: 5),
@@ -74,6 +73,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _subscription?.cancel();
     _partnerTimer?.cancel();
+    for (final timer in _vanishTimers) {
+      timer.cancel();
+    }
     _input.dispose();
     _scroll.dispose();
     super.dispose();
@@ -85,6 +87,22 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (_appResumed) _markReceivedAsRead();
   }
 
+  void _startWatching() {
+    _subscription?.cancel();
+    _subscription = ChatService.watchMessages(widget.roomId).listen(
+      _onMessages,
+      onError: (Object error) {
+        if (!mounted) return;
+        setState(() {
+          _loading = false;
+          if (_messages.isEmpty) {
+            _loadError = ChatService.friendlyError(error);
+          }
+        });
+      },
+    );
+  }
+
   /// Fire-and-forget write that never crashes the screen.
   Future<void> _quietly(Future<void> Function() action) async {
     try {
@@ -94,9 +112,19 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
+  void _toast(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(text), duration: const Duration(seconds: 3)),
+      );
+  }
+
   void _onMessages(List<Map<String, dynamic>> rows) {
     final list = rows.map(ChatMessage.fromMap).toList()
       ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    final nextIds = list.map((m) => m.id).toSet();
 
     final received = list.where((m) => m.senderId != _myId).toList();
 
@@ -116,6 +144,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _quietly(() => ChatService.markRead(toRead));
     }
 
+    // Messages that were on screen and are gone now: let them fade out first.
+    for (final old in _messages) {
+      if (!nextIds.contains(old.id) && !_vanishing.containsKey(old.id)) {
+        _vanishing[old.id] = old;
+        _scheduleVanishEnd(old.id);
+      }
+    }
+    // A message that came back (a reaction change, a re-send) is not ghosted.
+    _vanishing.removeWhere((id, _) => nextIds.contains(id));
+
     if (!mounted) return;
     setState(() {
       _messages = list;
@@ -123,6 +161,42 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _loadError = null;
     });
     _scrollToBottom();
+  }
+
+  void _scheduleVanishEnd(String id) {
+    final timer = Timer(const Duration(milliseconds: 480), () {
+      if (!mounted) return;
+      setState(() => _vanishing.remove(id));
+    });
+    _vanishTimers
+      ..removeWhere((t) => !t.isActive)
+      ..add(timer);
+  }
+
+  /// Manual refresh (the round arrow next to the 3-dot menu): reads the room
+  /// once, then the live stream carries on as before.
+  Future<void> _refreshChat() async {
+    if (_refreshing) return;
+    setState(() => _refreshing = true);
+    final streamWasDown = _loadError != null;
+    try {
+      final rows = await ChatService.fetchMessages(widget.roomId);
+      if (!mounted) return;
+      _onMessages(rows);
+      await _refreshPartner();
+      if (streamWasDown) _startWatching();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        if (_messages.isEmpty) {
+          _loadError = ChatService.friendlyError(e);
+        }
+      });
+      if (_messages.isNotEmpty) _toast('Check your internet connection.');
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
+    }
   }
 
   void _markReceivedAsRead() {
@@ -170,11 +244,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     } catch (e) {
       if (!mounted) return;
       _input.text = text;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Message not sent: ${ChatService.friendlyError(e)}'),
-        ),
-      );
+      _toast('Message not sent. Check your internet connection.');
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -243,41 +313,57 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       context: context,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
       builder: (sheetContext) {
         return SafeArea(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.black12,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(height: 14),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: _reactionEmojis.map((emoji) {
-                    final selected = message.reaction == emoji;
-                    return GestureDetector(
-                      onTap: () {
-                        Navigator.of(sheetContext).pop();
-                        _setReaction(message, selected ? null : emoji);
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: selected
-                              ? const Color(0xFFE7F3EE)
-                              : Colors.transparent,
-                        ),
-                        child: Text(
-                          emoji,
-                          style: const TextStyle(fontSize: 28),
+                  children: [
+                    for (var i = 0; i < _reactionEmojis.length; i++)
+                      PopIn(
+                        delay: Duration(milliseconds: 45 * i),
+                        child: TapBounce(
+                          onTap: () {
+                            Navigator.of(sheetContext).pop();
+                            final emoji = _reactionEmojis[i];
+                            _setReaction(
+                              message,
+                              message.reaction == emoji ? null : emoji,
+                            );
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: message.reaction == _reactionEmojis[i]
+                                  ? const Color(0xFFE7F3EE)
+                                  : Colors.transparent,
+                            ),
+                            child: Text(
+                              _reactionEmojis[i],
+                              style: const TextStyle(fontSize: 30),
+                            ),
+                          ),
                         ),
                       ),
-                    );
-                  }).toList(),
+                  ],
                 ),
-                const Divider(height: 24),
+                const Divider(height: 26),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(
@@ -305,14 +391,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     try {
       await ChatService.setReaction(message.id, emoji);
     } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Could not add the reaction: ${ChatService.friendlyError(e)}',
-          ),
-        ),
-      );
+      _toast('Could not add the reaction. Check your internet connection.');
     }
   }
 
@@ -320,12 +399,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     try {
       await ChatService.deleteMessage(message.id);
     } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Could not delete: ${ChatService.friendlyError(e)}'),
-        ),
-      );
+      _toast('Could not delete the message. Check your internet connection.');
     }
   }
 
@@ -335,7 +409,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       context: context,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
       builder: (sheetContext) {
         return SafeArea(
@@ -358,30 +432,43 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     ),
                   ],
                 ),
-                GridView.count(
-                  crossAxisCount: 8,
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  children: _emojiPad.map((emoji) {
-                    return InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: () {
-                        final text = _input.text + emoji;
-                        _input.value = TextEditingValue(
-                          text: text,
-                          selection: TextSelection.collapsed(
-                            offset: text.length,
-                          ),
-                        );
-                      },
-                      child: Center(
-                        child: Text(
-                          emoji,
-                          style: const TextStyle(fontSize: 24),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 300),
+                  child: GridView.builder(
+                    shrinkWrap: true,
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 8,
+                          mainAxisSpacing: 2,
+                          crossAxisSpacing: 2,
                         ),
-                      ),
-                    );
-                  }).toList(),
+                    itemCount: _emojiPad.length,
+                    itemBuilder: (context, index) {
+                      final emoji = _emojiPad[index];
+                      return PopIn(
+                        delay: Duration(milliseconds: (index % 16) * 18),
+                        duration: const Duration(milliseconds: 320),
+                        child: TapBounce(
+                          pressedScale: 1.35,
+                          onTap: () {
+                            final text = _input.text + emoji;
+                            _input.value = TextEditingValue(
+                              text: text,
+                              selection: TextSelection.collapsed(
+                                offset: text.length,
+                              ),
+                            );
+                          },
+                          child: Center(
+                            child: Text(
+                              emoji,
+                              style: const TextStyle(fontSize: 24),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
                 ),
               ],
             ),
@@ -436,7 +523,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               _legend(
                 Icons.done_all,
                 AppColors.tickGrey,
-                'Delivered - your partner\'s phone received it',
+                "Delivered - your partner's phone received it",
               ),
               _legend(
                 Icons.done_all,
@@ -490,6 +577,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   bool _sameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
 
+  /// What is on screen: the live messages plus the ones still fading out.
+  List<ChatMessage> get _display {
+    if (_vanishing.isEmpty) return _messages;
+    final all = [..._messages, ..._vanishing.values]
+      ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    return all;
+  }
+
   @override
   Widget build(BuildContext context) {
     final online = isOnline(_partnerLastSeen);
@@ -500,16 +595,36 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         titleSpacing: 0,
         title: Row(
           children: [
-            CircleAvatar(
-              radius: 18,
-              backgroundColor: AppColors.blue,
-              child: Text(
-                _partnerName.isNotEmpty ? _partnerName[0].toUpperCase() : 'P',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w700,
+            Stack(
+              children: [
+                CircleAvatar(
+                  radius: 18,
+                  backgroundColor: AppColors.blue,
+                  child: Text(
+                    _partnerName.isNotEmpty
+                        ? _partnerName[0].toUpperCase()
+                        : 'P',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
-              ),
+                if (online)
+                  Positioned(
+                    right: 0,
+                    bottom: 0,
+                    child: Container(
+                      width: 11,
+                      height: 11,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF25D366),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: AppColors.navy, width: 2),
+                      ),
+                    ),
+                  ),
+              ],
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -543,6 +658,20 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'Refresh',
+            onPressed: _refreshing ? null : _refreshChat,
+            icon: _refreshing
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.4,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Icon(Icons.refresh),
+          ),
           PopupMenuButton<String>(
             icon: const Icon(Icons.more_vert),
             onSelected: (value) {
@@ -584,23 +713,46 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       return const Center(child: CircularProgressIndicator());
     }
 
-    if (_loadError != null) {
+    if (_loadError != null && _messages.isEmpty) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.error_outline, size: 40, color: Colors.black26),
-              const SizedBox(height: 10),
-              Text(_loadError!, textAlign: TextAlign.center),
+              const Icon(
+                Icons.wifi_off_rounded,
+                size: 46,
+                color: Colors.black26,
+              ),
               const SizedBox(height: 12),
-              FilledButton(
-                onPressed: () => setState(() {
-                  _loading = true;
-                  _loadError = null;
-                }),
-                child: const Text('Retry'),
+              const Text(
+                'Check your internet connection',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.ink,
+                ),
+              ),
+              const SizedBox(height: 14),
+              FilledButton.icon(
+                onPressed: _refreshing ? null : _refreshChat,
+                icon: _refreshing
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.refresh),
+                label: const Text('Refresh'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.navy,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 22,
+                    vertical: 14,
+                  ),
+                ),
               ),
             ],
           ),
@@ -634,10 +786,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       );
     }
 
+    final display = _display;
+
     return ListView.builder(
       controller: _scroll,
       padding: const EdgeInsets.fromLTRB(6, 8, 6, 10),
-      itemCount: _messages.length + 1,
+      itemCount: display.length + 1,
+      findChildIndexCallback: (key) {
+        if (key is! ValueKey<String>) return null;
+        final i = display.indexWhere((m) => m.id == key.value);
+        return i < 0 ? null : i + 1;
+      },
       itemBuilder: (context, index) {
         if (index == 0) {
           return Padding(
@@ -663,15 +822,20 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         }
 
         final i = index - 1;
-        final message = _messages[i];
+        final message = display[i];
+        final vanishing = _vanishing.containsKey(message.id);
         final showDay =
-            i == 0 || !_sameDay(_messages[i - 1].createdAt, message.createdAt);
+            i == 0 || !_sameDay(display[i - 1].createdAt, message.createdAt);
 
         return MessageBubble(
+          key: ValueKey(message.id),
           message: message,
           isMe: message.senderId == _myId,
           showDayBefore: showDay,
-          onLongPress: () => _showMessageActions(message),
+          vanishing: vanishing,
+          onLongPress: vanishing
+              ? null
+              : () => _showMessageActions(message),
         );
       },
     );

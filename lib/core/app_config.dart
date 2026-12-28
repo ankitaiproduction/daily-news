@@ -19,7 +19,7 @@ class AppConfig {
   );
 
   static const String appName = 'Daily News';
-  static const String appVersion = '1.1.0';
+  static const String appVersion = '1.2.0';
 
   /// True once both Supabase values have been filled in.
   static bool get isConfigured =>

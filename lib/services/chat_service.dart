@@ -49,6 +49,16 @@ class ChatService {
     });
   }
 
+  /// One-off read of the room's messages (the refresh button on the chat).
+  static Future<List<Map<String, dynamic>>> fetchMessages(String roomId) async {
+    final rows = await _c
+        .from('messages')
+        .select()
+        .eq('room_id', roomId)
+        .order('created_at', ascending: true);
+    return rows;
+  }
+
   /// Live list of messages in a room (insert / update / delete all arrive
   /// automatically - that is how old messages vanish silently).
   static Stream<List<Map<String, dynamic>>> watchMessages(String roomId) {
@@ -90,14 +100,13 @@ class ChatService {
     await _c.rpc('delete_message', params: {'p_message': messageId});
   }
 
-  /// Turns a Postgres error into a sentence a person can read.
+  /// Turns a database error into a sentence a person can read.
+  /// Never shows the raw error: no links, no server or function names.
   static String friendlyError(Object error) {
     final raw = error.toString().toLowerCase();
     if (raw.contains('room_full')) return 'That room already has 2 members.';
     if (raw.contains('room_not_found')) return 'No room found with that code.';
     if (raw.contains('already_in_room')) return 'You are already in a room.';
-    if (error is PostgrestException) return error.message;
-    if (error is AuthException) return error.message;
-    return error.toString();
+    return 'Check your internet connection and try again.';
   }
 }

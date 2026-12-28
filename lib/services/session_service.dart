@@ -15,9 +15,7 @@ class SessionService {
     final res = await _c.auth.signInAnonymously();
     final uid = res.user?.id;
     if (uid == null) {
-      throw Exception(
-        'Could not create a session. Is Anonymous sign-in enabled in Supabase?',
-      );
+      throw Exception('Could not create a session.');
     }
     await _ensureProfile(uid);
     return uid;

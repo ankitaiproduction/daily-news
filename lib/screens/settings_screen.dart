@@ -62,7 +62,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       await SessionService.setName(widget.uid, name);
       _snack('Name saved. Your partner sees it in the chat header.');
     } catch (e) {
-      _snack('Could not save: ${ChatService.friendlyError(e)}');
+      _snack('Could not save. Check your internet connection.');
     } finally {
       if (mounted) setState(() => _savingName = false);
     }
@@ -112,7 +112,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (!mounted) return;
       Navigator.of(context).pop(true);
     } catch (e) {
-      _snack('Could not leave: ${ChatService.friendlyError(e)}');
+      _snack('Could not leave. Check your internet connection.');
     }
   }
 

@@ -11,83 +11,206 @@ import '../models/news_item.dart';
 class NewsCategory {
   final String label;
   final String url;
-  const NewsCategory(this.label, this.url);
+
+  /// Used when [url] is slow or does not answer.
+  final List<String> fallbacks;
+
+  const NewsCategory(this.label, this.url, {this.fallbacks = const []});
+}
+
+/// What one refresh produced.
+class NewsFeedResult {
+  const NewsFeedResult({
+    required this.items,
+    required this.updatedAt,
+    required this.fresh,
+  });
+
+  final List<NewsItem> items;
+
+  /// When these items were downloaded. Null when nothing was ever loaded.
+  final DateTime? updatedAt;
+
+  /// True when the items came from the network just now; false when the last
+  /// good copy was handed back because the network was slow or down.
+  final bool fresh;
 }
 
 /// Free live news from India - plain RSS over HTTPS, no API key, no cost.
+///
+/// Speed rules used here:
+///   * one shared HTTP client, so the connection is reused (no new TLS
+///     handshake for every refresh);
+///   * every request has a short timeout;
+///   * the fallback feeds are asked all at once, not one after another;
+///   * the last good answer per category is kept, so switching category is
+///     instant and a failed refresh never empties the screen.
 class NewsService {
   static const List<NewsCategory> categories = [
     NewsCategory(
       'Top',
       'https://news.google.com/rss?hl=en-IN&gl=IN&ceid=IN:en',
+      fallbacks: [
+        'https://timesofindia.indiatimes.com/rssfeedstopstories.cms',
+        'https://www.thehindu.com/news/national/feeder/default.rss',
+        'https://feeds.feedburner.com/ndtvnews-top-stories',
+      ],
     ),
     NewsCategory(
       'India',
       'https://news.google.com/rss/headlines/section/topic/NATION?hl=en-IN&gl=IN&ceid=IN:en',
+      fallbacks: [
+        'https://timesofindia.indiatimes.com/rssfeeds/-2128936835.cms',
+        'https://www.thehindu.com/news/national/feeder/default.rss',
+        'https://feeds.feedburner.com/ndtvnews-india-news',
+      ],
     ),
     NewsCategory(
       'World',
       'https://news.google.com/rss/headlines/section/topic/WORLD?hl=en-IN&gl=IN&ceid=IN:en',
+      fallbacks: [
+        'https://timesofindia.indiatimes.com/rssfeeds/296589292.cms',
+        'https://www.thehindu.com/news/international/feeder/default.rss',
+        'https://feeds.feedburner.com/ndtvnews-world-news',
+      ],
     ),
     NewsCategory(
       'Business',
       'https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=en-IN&gl=IN&ceid=IN:en',
+      fallbacks: [
+        'https://timesofindia.indiatimes.com/rssfeeds/1898055.cms',
+        'https://www.thehindu.com/business/feeder/default.rss',
+        'https://feeds.feedburner.com/ndtvnews-business',
+      ],
     ),
     NewsCategory(
       'Tech',
       'https://news.google.com/rss/headlines/section/topic/TECHNOLOGY?hl=en-IN&gl=IN&ceid=IN:en',
+      fallbacks: [
+        'https://timesofindia.indiatimes.com/rssfeeds/66949542.cms',
+        'https://www.thehindu.com/sci-tech/feeder/default.rss',
+        'https://feeds.feedburner.com/gadgets360-latest',
+      ],
     ),
     NewsCategory(
       'Sports',
       'https://news.google.com/rss/headlines/section/topic/SPORTS?hl=en-IN&gl=IN&ceid=IN:en',
+      fallbacks: [
+        'https://timesofindia.indiatimes.com/rssfeeds/4719148.cms',
+        'https://www.thehindu.com/sport/feeder/default.rss',
+        'https://feeds.feedburner.com/ndtvnews-sports',
+      ],
     ),
     NewsCategory(
       'Hindi',
       'https://news.google.com/rss?hl=hi-IN&gl=IN&ceid=IN:hi',
+      fallbacks: [
+        'https://www.amarujala.com/rss/breaking-news.xml',
+        'https://navbharattimes.indiatimes.com/rssfeedsdefault.cms',
+        'https://feeds.feedburner.com/ndtvkhabar-latest',
+      ],
     ),
   ];
 
-  /// Used when Google News does not answer.
-  static const List<String> _fallbackFeeds = [
-    'https://timesofindia.indiatimes.com/rssfeedstopstories.cms',
-    'https://www.thehindu.com/news/national/feeder/default.rss',
-  ];
+  /// How long one request may take before it is given up on.
+  static const Duration _requestTimeout = Duration(seconds: 8);
 
-  Future<List<NewsItem>> fetch(NewsCategory category) async {
+  /// How long a downloaded list is reused before asking the network again.
+  static const Duration _freshFor = Duration(seconds: 45);
+
+  static final http.Client _client = http.Client();
+  static final Map<String, NewsFeedResult> _cache = {};
+
+  /// The last good list for this category, if there is one. Never touches the
+  /// network, so it can be used while the screen is still building.
+  static NewsFeedResult? cachedFor(NewsCategory category) =>
+      _cache[category.label];
+
+  /// Downloads the category. With [force] the cache is skipped (pull-to-refresh).
+  /// Never throws: when the network is down the last good list comes back.
+  Future<NewsFeedResult> fetch(
+    NewsCategory category, {
+    bool force = false,
+  }) async {
+    final cached = _cache[category.label];
+
+    if (!force &&
+        cached != null &&
+        cached.items.isNotEmpty &&
+        cached.updatedAt != null &&
+        DateTime.now().difference(cached.updatedAt!) < _freshFor) {
+      return cached;
+    }
+
+    final items = await _load(category);
+    if (items.isNotEmpty) {
+      final result = NewsFeedResult(
+        items: items,
+        updatedAt: DateTime.now(),
+        fresh: true,
+      );
+      _cache[category.label] = result;
+      return result;
+    }
+
+    if (cached != null && cached.items.isNotEmpty) {
+      return NewsFeedResult(
+        items: cached.items,
+        updatedAt: cached.updatedAt,
+        fresh: false,
+      );
+    }
+    return const NewsFeedResult(items: [], updatedAt: null, fresh: false);
+  }
+
+  Future<List<NewsItem>> _load(NewsCategory category) async {
     final primary = await _tryFeed(category.url);
     if (primary.isNotEmpty) return primary;
+    if (category.fallbacks.isEmpty) return const [];
 
-    for (final url in _fallbackFeeds) {
-      final items = await _tryFeed(url);
-      if (items.isNotEmpty) return items;
+    // Every fallback is asked at the same time; the first one to answer wins.
+    return _firstNonEmpty(category.fallbacks);
+  }
+
+  /// Resolves with the first fallback that returns items, or an empty list
+  /// once all of them have failed.
+  Future<List<NewsItem>> _firstNonEmpty(List<String> urls) {
+    final completer = Completer<List<NewsItem>>();
+    var pending = urls.length;
+
+    for (final url in urls) {
+      _tryFeed(url).then((items) {
+        if (completer.isCompleted) return;
+        if (items.isNotEmpty) {
+          completer.complete(items);
+          return;
+        }
+        pending--;
+        if (pending == 0) completer.complete(const []);
+      });
     }
-    return const [];
+    return completer.future;
   }
 
   Future<List<NewsItem>> _tryFeed(String url) async {
     try {
-      return await _fetchFeed(url);
+      final res = await _client
+          .get(
+            Uri.parse(url),
+            headers: const {
+              'User-Agent': 'Mozilla/5.0 (Linux; Android) DailyNews/1.0',
+              'Accept': 'application/rss+xml, application/xml, text/xml, */*',
+            },
+          )
+          .timeout(_requestTimeout);
+
+      if (res.statusCode != 200) return const [];
+
+      return parseFeed(utf8.decode(res.bodyBytes, allowMalformed: true));
     } catch (_) {
+      // Timeout, no internet, broken feed - the caller tries the next source.
       return const [];
     }
-  }
-
-  Future<List<NewsItem>> _fetchFeed(String url) async {
-    final res = await http
-        .get(
-          Uri.parse(url),
-          headers: const {
-            'User-Agent': 'Mozilla/5.0 (Linux; Android) DailyNews/1.0',
-            'Accept': 'application/rss+xml, application/xml, text/xml, */*',
-          },
-        )
-        .timeout(const Duration(seconds: 15));
-
-    if (res.statusCode != 200) {
-      throw Exception('HTTP ${res.statusCode}');
-    }
-
-    return parseFeed(utf8.decode(res.bodyBytes));
   }
 
   /// Turns an RSS document into news items: de-duplicated, newest first, 60 max.

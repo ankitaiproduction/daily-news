@@ -34,6 +34,7 @@ class _PinScreenState extends State<PinScreen> {
   String _entered = '';
   String? _firstPin;
   String? _message;
+  bool _messageIsError = false;
   int _wrongAttempts = 0;
   int _lockSeconds = 0;
   Timer? _lockTimer;
@@ -71,6 +72,7 @@ class _PinScreenState extends State<PinScreen> {
     setState(() {
       _entered += digit;
       _message = null;
+      _messageIsError = false;
     });
     if (_entered.length == 4) {
       _submit();
@@ -79,7 +81,11 @@ class _PinScreenState extends State<PinScreen> {
 
   void _onBackspace() {
     if (_busy || _locked || _entered.isEmpty) return;
-    setState(() => _entered = _entered.substring(0, _entered.length - 1));
+    setState(() {
+      _entered = _entered.substring(0, _entered.length - 1);
+      _message = null;
+      _messageIsError = false;
+    });
   }
 
   Future<void> _submit() async {
@@ -102,6 +108,7 @@ class _PinScreenState extends State<PinScreen> {
             _entered = '';
             _busy = false;
             _message = 'Choose your new 4-digit PIN';
+            _messageIsError = false;
           });
         } else {
           _wrongAttempts++;
@@ -112,6 +119,7 @@ class _PinScreenState extends State<PinScreen> {
               _entered = '';
               _busy = false;
               _message = 'Wrong PIN. ${5 - _wrongAttempts} tries left.';
+              _messageIsError = true;
             });
           }
         }
@@ -125,6 +133,7 @@ class _PinScreenState extends State<PinScreen> {
           _entered = '';
           _busy = false;
           _message = null;
+          _messageIsError = false;
         });
         return;
       }
@@ -141,6 +150,7 @@ class _PinScreenState extends State<PinScreen> {
           _entered = '';
           _busy = false;
           _message = 'The two PINs did not match. Try again.';
+          _messageIsError = true;
         });
       }
     } catch (_) {
@@ -148,7 +158,8 @@ class _PinScreenState extends State<PinScreen> {
       setState(() {
         _entered = '';
         _busy = false;
-        _message = 'Could not save the PIN. Check your internet and try again.';
+        _message = 'Check your internet connection and try again.';
+        _messageIsError = true;
       });
     }
   }
@@ -158,6 +169,7 @@ class _PinScreenState extends State<PinScreen> {
     _busy = false;
     _lockSeconds = 30;
     _message = 'Too many wrong tries. Wait 30 seconds.';
+    _messageIsError = true;
     _lockTimer?.cancel();
     _lockTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) {
@@ -171,6 +183,7 @@ class _PinScreenState extends State<PinScreen> {
           _lockTimer = null;
           _wrongAttempts = 0;
           _message = null;
+          _messageIsError = false;
         } else {
           _message = 'Too many wrong tries. Wait $_lockSeconds seconds.';
         }
@@ -220,20 +233,32 @@ class _PinScreenState extends State<PinScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 24),
                 child: Column(
                   children: [
-                    const SizedBox(height: 8),
-                    const Icon(
-                      Icons.lock_outline,
-                      color: Colors.white,
-                      size: 42,
-                    ),
-                    const SizedBox(height: 14),
-                    Text(
-                      _title,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
+                    const SizedBox(height: 4),
+                    Container(
+                      width: 72,
+                      height: 72,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.white.withValues(alpha: 0.10),
+                      ),
+                      child: const Icon(
+                        Icons.lock_outline,
                         color: Colors.white,
-                        fontSize: 22,
-                        fontWeight: FontWeight.w700,
+                        size: 34,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 200),
+                      child: Text(
+                        _title,
+                        key: ValueKey(_title),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 24,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 6),
@@ -245,17 +270,38 @@ class _PinScreenState extends State<PinScreen> {
                         fontSize: 13,
                       ),
                     ),
-                    const SizedBox(height: 26),
+                    const SizedBox(height: 24),
                     PinDots(filled: _entered.length),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 10),
                     SizedBox(
-                      height: 22,
-                      child: Text(
-                        _message ?? '',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Color(0xFFFFB4AB),
-                          fontSize: 13,
+                      height: 44,
+                      child: Center(
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 180),
+                          child: _busy
+                              ? const SizedBox(
+                                  key: ValueKey('pin-busy'),
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.2,
+                                    color: Colors.white70,
+                                  ),
+                                )
+                              : Text(
+                                  _message ?? '',
+                                  key: ValueKey(_message ?? ''),
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: _messageIsError
+                                        ? const Color(0xFFFFB4AB)
+                                        : Colors.white70,
+                                    fontSize: 13,
+                                    fontWeight: _messageIsError
+                                        ? FontWeight.w600
+                                        : FontWeight.w500,
+                                  ),
+                                ),
                         ),
                       ),
                     ),
@@ -265,14 +311,19 @@ class _PinScreenState extends State<PinScreen> {
             ),
             if (_ready)
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
                 child: PinKeypad(
                   onDigit: _onDigit,
                   onBackspace: _onBackspace,
                   enabled: !_busy && !_locked,
                 ),
+              )
+            else
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 48),
+                child: CircularProgressIndicator(color: Colors.white),
               ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
           ],
         ),
       ),

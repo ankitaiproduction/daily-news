@@ -114,27 +114,48 @@ class _BootstrapScreenState extends State<BootstrapScreen>
 
     if (_error != null) {
       return Scaffold(
+        backgroundColor: AppColors.page,
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.cloud_off, size: 48, color: Colors.black26),
-                const SizedBox(height: 12),
+                const Icon(
+                  Icons.wifi_off_rounded,
+                  size: 52,
+                  color: Colors.black26,
+                ),
+                const SizedBox(height: 14),
                 const Text(
-                  'Could not reach the backend.',
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                  'Check your internet connection',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.ink,
+                  ),
                 ),
                 const SizedBox(height: 8),
-                Text(
-                  'Check your internet, and check that Anonymous sign-in is enabled '
-                  'in Supabase (Authentication -> Providers).\n\n$_error',
+                const Text(
+                  'Daily News needs the internet to start. '
+                  'Turn it on and tap refresh.',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 12.5, color: Colors.black54),
+                  style: TextStyle(fontSize: 13, color: Colors.black54),
                 ),
-                const SizedBox(height: 16),
-                FilledButton(onPressed: _boot, child: const Text('Try again')),
+                const SizedBox(height: 18),
+                FilledButton.icon(
+                  onPressed: _boot,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Refresh'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.navy,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 22,
+                      vertical: 14,
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
