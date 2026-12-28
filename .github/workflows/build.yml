@@ -8,10 +8,15 @@ on:
     types: [ completed ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   android:
     name: Android APK
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
     steps:
       - uses: actions/checkout@v4
 
@@ -26,6 +31,13 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Read the version
+        id: ver
+        run: |
+          VERSION=$(sed -n 's/^version: *\([0-9][0-9.]*\).*/\1/p' pubspec.yaml | head -1)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "App version $VERSION"
+
       - name: Get packages
         run: flutter pub get
 
@@ -38,6 +50,7 @@ jobs:
       - name: Build release APK
         run: |
           flutter build apk --release \
+            --dart-define=APP_VERSION=${{ steps.ver.outputs.version }} \
             --dart-define=SUPABASE_URL=${{ vars.SUPABASE_URL }} \
             --dart-define=SUPABASE_ANON_KEY=${{ vars.SUPABASE_ANON_KEY }}
 
@@ -46,3 +59,74 @@ jobs:
         with:
           name: daily-news-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+
+  ios:
+    name: iOS build (no code signing)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.4'
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      - name: Build iOS app (unsigned)
+        run: |
+          flutter build ios --release --no-codesign \
+            --dart-define=SUPABASE_URL=${{ vars.SUPABASE_URL }} \
+            --dart-define=SUPABASE_ANON_KEY=${{ vars.SUPABASE_ANON_KEY }}
+
+      - name: Upload iOS app
+        uses: actions/upload-artifact@v4
+        with:
+          name: daily-news-ios-unsigned
+          path: build/ios/iphoneos/Runner.app
+
+  release:
+    name: Publish the release (in-app update reads this)
+    runs-on: ubuntu-latest
+    needs: [ android ]
+    if: github.event_name != 'pull_request'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the APK
+        uses: actions/download-artifact@v4
+        with:
+          name: daily-news-apk
+          path: dist
+
+      - name: Create or update the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          VERSION="${{ needs.android.outputs.version }}"
+          TAG="v$VERSION"
+          echo "Publishing $TAG"
+
+          # The notes are the first section of CHANGELOG.md that matches this version.
+          NOTES=$(awk -v v="$VERSION" '
+            $0 ~ "^## " v { found=1; next }
+            found && /^## / { exit }
+            found { print }
+          ' CHANGELOG.md 2>/dev/null || true)
+          if [ -z "$NOTES" ]; then
+            NOTES="Bug fixes and improvements in Daily News $VERSION."
+          fi
+
+          mv dist/app-release.apk dist/daily-news-$VERSION.apk
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "Daily News $VERSION" --notes "$NOTES"
+            gh release upload "$TAG" "dist/daily-news-$VERSION.apk" --clobber
+          else
+            gh release create "$TAG" "dist/daily-news-$VERSION.apk" \
+              --title "Daily News $VERSION" \
+              --notes "$NOTES" \
+              --latest
+          fi
