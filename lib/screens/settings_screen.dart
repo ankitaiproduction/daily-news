@@ -130,9 +130,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text(
+                  Text(
                     'Your partner sees this name at the top of the chat.',
-                    style: TextStyle(fontSize: 13, color: Colors.black54),
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: AppPalette.of(context).sub,
+                    ),
                   ),
                   const SizedBox(height: 10),
                   TextField(

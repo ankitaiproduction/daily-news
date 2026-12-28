@@ -5,6 +5,7 @@ import 'core/theme.dart';
 import 'screens/news_screen.dart';
 import 'services/presence_service.dart';
 import 'services/session_service.dart';
+import 'services/theme_service.dart';
 
 /// Lets the app jump back to the news screen from anywhere (used when the
 /// app goes to the background, so the chat is never the last screen).
@@ -15,12 +16,18 @@ class DailyNewsApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      navigatorKey: appNavigatorKey,
-      title: AppConfig.appName,
-      debugShowCheckedModeBanner: false,
-      theme: buildAppTheme(),
-      home: const BootstrapScreen(),
+    // Light, dark or the phone's own setting - the picker lives in the 3-dot menu.
+    return ListenableBuilder(
+      listenable: ThemeController.instance,
+      builder: (context, _) => MaterialApp(
+        navigatorKey: appNavigatorKey,
+        title: AppConfig.appName,
+        debugShowCheckedModeBanner: false,
+        theme: buildAppTheme(Brightness.light),
+        darkTheme: buildAppTheme(Brightness.dark),
+        themeMode: ThemeController.instance.mode,
+        home: const BootstrapScreen(),
+      ),
     );
   }
 }
@@ -113,35 +120,32 @@ class _BootstrapScreenState extends State<BootstrapScreen>
     }
 
     if (_error != null) {
+      final p = AppPalette.of(context);
       return Scaffold(
-        backgroundColor: AppColors.page,
+        backgroundColor: p.page,
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(
-                  Icons.wifi_off_rounded,
-                  size: 52,
-                  color: Colors.black26,
-                ),
+                Icon(Icons.wifi_off_rounded, size: 52, color: p.muted),
                 const SizedBox(height: 14),
-                const Text(
+                Text(
                   'Check your internet connection',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.ink,
+                    color: p.ink,
                   ),
                 ),
                 const SizedBox(height: 8),
-                const Text(
+                Text(
                   'Daily News needs the internet to start. '
                   'Turn it on and tap refresh.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 13, color: Colors.black54),
+                  style: TextStyle(fontSize: 13, color: p.sub),
                 ),
                 const SizedBox(height: 18),
                 FilledButton.icon(

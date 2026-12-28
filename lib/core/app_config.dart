@@ -19,7 +19,13 @@ class AppConfig {
   );
 
   static const String appName = 'Daily News';
-  static const String appVersion = '1.3.0';
+
+  /// The version the update check compares against the newest GitHub release.
+  /// The build workflow passes it from pubspec.yaml, so it can never drift.
+  static const String appVersion = String.fromEnvironment(
+    'APP_VERSION',
+    defaultValue: '1.4.0',
+  );
 
   /// True once both Supabase values have been filled in.
   static bool get isConfigured =>

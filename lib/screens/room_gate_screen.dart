@@ -156,27 +156,28 @@ class _RoomGateScreenState extends State<RoomGateScreen> {
   }
 
   Widget _buildCreateOrJoin() {
+    final p = AppPalette.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SizedBox(height: 10),
-        const Icon(Icons.lock_outline, size: 46, color: AppColors.navy),
+        Icon(Icons.lock_outline, size: 46, color: p.button),
         const SizedBox(height: 12),
-        const Text(
+        Text(
           'A private room for two',
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 20,
             fontWeight: FontWeight.w800,
-            color: AppColors.ink,
+            color: p.ink,
           ),
         ),
         const SizedBox(height: 8),
-        const Text(
+        Text(
           'One person creates the room and shares the 6-character code. '
           'The other person joins with that code. A room can never hold more than 2 members.',
           textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 13.5, color: Colors.black54, height: 1.4),
+          style: TextStyle(fontSize: 13.5, color: p.sub, height: 1.4),
         ),
         const SizedBox(height: 26),
         FilledButton.icon(
@@ -184,7 +185,7 @@ class _RoomGateScreenState extends State<RoomGateScreen> {
           icon: const Icon(Icons.add),
           label: const Text('Create a new room'),
           style: FilledButton.styleFrom(
-            backgroundColor: AppColors.navy,
+            backgroundColor: p.button,
             padding: const EdgeInsets.symmetric(vertical: 16),
           ),
         ),
@@ -197,7 +198,7 @@ class _RoomGateScreenState extends State<RoomGateScreen> {
               child: Text(
                 'or join with a code',
                 style: TextStyle(
-                  color: Colors.black.withValues(alpha: 0.5),
+                  color: p.faint,
                   fontSize: 12,
                 ),
               ),
@@ -255,37 +256,38 @@ class _RoomGateScreenState extends State<RoomGateScreen> {
 
   Widget _buildWaiting() {
     final code = (_room?['code'] ?? '').toString();
+    final p = AppPalette.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SizedBox(height: 12),
-        const Icon(
+        Icon(
           Icons.meeting_room_outlined,
           size: 46,
-          color: AppColors.navy,
+          color: p.button,
         ),
         const SizedBox(height: 12),
-        const Text(
+        Text(
           'Your room code',
           textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 14, color: Colors.black54),
+          style: TextStyle(fontSize: 14, color: p.sub),
         ),
         const SizedBox(height: 10),
         Container(
           padding: const EdgeInsets.symmetric(vertical: 18),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: p.card,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppColors.navy.withValues(alpha: 0.15)),
+            border: Border.all(color: p.border),
           ),
           child: Text(
             code,
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 34,
               fontWeight: FontWeight.w800,
               letterSpacing: 8,
-              color: AppColors.navy,
+              color: p.ink,
             ),
           ),
         ),
@@ -296,11 +298,11 @@ class _RoomGateScreenState extends State<RoomGateScreen> {
           label: const Text('Copy code'),
         ),
         const SizedBox(height: 22),
-        const Text(
+        Text(
           'Share this code with your partner. On their phone: long-press the "Daily News" title, '
           'enter their PIN, choose "Join room" and type the code.',
           textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 13.5, color: Colors.black54, height: 1.4),
+          style: TextStyle(fontSize: 13.5, color: p.sub, height: 1.4),
         ),
         const SizedBox(height: 26),
         Row(
@@ -316,7 +318,7 @@ class _RoomGateScreenState extends State<RoomGateScreen> {
               'Waiting for your partner to join…',
               style: TextStyle(
                 fontWeight: FontWeight.w600,
-                color: Colors.black.withValues(alpha: 0.7),
+                color: p.sub,
               ),
             ),
           ],

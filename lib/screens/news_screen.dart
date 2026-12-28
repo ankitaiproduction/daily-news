@@ -7,8 +7,10 @@ import '../core/theme.dart';
 import '../core/utils.dart';
 import '../models/news_item.dart';
 import '../services/news_service.dart';
+import '../widgets/app_menu_button.dart';
 import '../widgets/live_badge.dart';
 import '../widgets/news_card.dart';
+import '../widgets/update_dialog.dart';
 import 'pin_screen.dart';
 import 'room_gate_screen.dart';
 
@@ -58,6 +60,11 @@ class _NewsScreenState extends State<NewsScreen> with WidgetsBindingObserver {
 
     _load();
     _startTimer();
+
+    // Quietly look for a newer APK on GitHub once the screen is up.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) checkForUpdate(context);
+    });
   }
 
   @override
@@ -175,8 +182,9 @@ class _NewsScreenState extends State<NewsScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
     return Scaffold(
-      backgroundColor: AppColors.page,
+      backgroundColor: p.page,
       appBar: AppBar(
         centerTitle: true,
         title: GestureDetector(
@@ -209,6 +217,7 @@ class _NewsScreenState extends State<NewsScreen> with WidgetsBindingObserver {
                   )
                 : const Icon(Icons.refresh),
           ),
+          const AppMenuButton(),
         ],
       ),
       body: Column(
@@ -227,19 +236,20 @@ class _NewsScreenState extends State<NewsScreen> with WidgetsBindingObserver {
   }
 
   Widget _buildHeader() {
+    final p = AppPalette.of(context);
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [AppColors.navy, Color(0xFF14366A)],
+          colors: [p.headerTop, p.headerBottom],
         ),
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(22)),
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(22)),
         boxShadow: [
           BoxShadow(
-            color: Color(0x330B2447),
+            color: Colors.black.withValues(alpha: p.brightness == Brightness.dark ? 0.35 : 0.2),
             blurRadius: 14,
-            offset: Offset(0, 4),
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -364,36 +374,38 @@ class _NewsScreenState extends State<NewsScreen> with WidgetsBindingObserver {
   }
 
   Widget _buildBody() {
+    final p = AppPalette.of(context);
+
     if (_loading && _items.isEmpty) return const _NewsSkeleton();
 
     if (_items.isEmpty) {
       return RefreshIndicator(
         key: const ValueKey('news-empty'),
         onRefresh: () => _load(force: true),
-        color: AppColors.navy,
-        backgroundColor: Colors.white,
+        color: p.button,
+        backgroundColor: p.card,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
             const SizedBox(height: 110),
-            const Icon(Icons.wifi_off_rounded, size: 52, color: Colors.black26),
+            Icon(Icons.wifi_off_rounded, size: 52, color: p.muted),
             const SizedBox(height: 14),
-            const Text(
+            Text(
               'Check your internet connection',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w700,
-                color: AppColors.ink,
+                color: p.ink,
               ),
             ),
             const SizedBox(height: 6),
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 32),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 32),
               child: Text(
                 'Pull down to refresh, or tap the button below.',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 13, color: Colors.black54),
+                style: TextStyle(fontSize: 13, color: p.sub),
               ),
             ),
             const SizedBox(height: 18),
@@ -409,7 +421,7 @@ class _NewsScreenState extends State<NewsScreen> with WidgetsBindingObserver {
                     : const Icon(Icons.refresh),
                 label: const Text('Refresh'),
                 style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.navy,
+                  backgroundColor: p.button,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 22,
                     vertical: 14,
@@ -425,8 +437,8 @@ class _NewsScreenState extends State<NewsScreen> with WidgetsBindingObserver {
     return RefreshIndicator(
       key: ValueKey('news-list-$_categoryIndex-$_listVersion'),
       onRefresh: () => _load(force: true),
-      color: AppColors.navy,
-      backgroundColor: Colors.white,
+      color: p.button,
+      backgroundColor: p.card,
       displacement: 36,
       child: ListView.separated(
         physics: const AlwaysScrollableScrollPhysics(),
@@ -467,14 +479,12 @@ class _NewsSkeleton extends StatelessWidget {
 class _SkeletonCard extends StatelessWidget {
   const _SkeletonCard();
 
-  static const Color _tone = Color(0xFFE4E9F2);
-
-  Widget _bar(double width, double height) {
+  Widget _bar(Color tone, double width, double height) {
     return Container(
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: _tone,
+        color: tone,
         borderRadius: BorderRadius.circular(6),
       ),
     );
@@ -482,10 +492,13 @@ class _SkeletonCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final tone = p.skeleton;
+
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: p.card,
         borderRadius: BorderRadius.circular(18),
       ),
       child: Column(
@@ -497,22 +510,22 @@ class _SkeletonCard extends StatelessWidget {
                 width: 26,
                 height: 26,
                 decoration: BoxDecoration(
-                  color: _tone,
+                  color: tone,
                   borderRadius: BorderRadius.circular(8),
                 ),
               ),
               const SizedBox(width: 8),
-              _bar(90, 10),
+              _bar(tone, 90, 10),
             ],
           ),
           const SizedBox(height: 12),
-          _bar(double.infinity, 14),
+          _bar(tone, double.infinity, 14),
           const SizedBox(height: 8),
-          _bar(210, 14),
+          _bar(tone, 210, 14),
           const SizedBox(height: 12),
-          _bar(double.infinity, 10),
+          _bar(tone, double.infinity, 10),
           const SizedBox(height: 6),
-          _bar(150, 10),
+          _bar(tone, 150, 10),
         ],
       ),
     );

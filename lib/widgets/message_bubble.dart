@@ -103,7 +103,8 @@ class _MessageBubbleState extends State<MessageBubble>
   Widget build(BuildContext context) {
     final message = widget.message;
     final isMe = widget.isMe;
-    final bubbleColor = isMe ? AppColors.sentBubble : Colors.white;
+    final p = AppPalette.of(context);
+    final bubbleColor = isMe ? p.bubbleOut : p.bubbleIn;
 
     return FadeTransition(
       opacity: _fade,
@@ -139,7 +140,9 @@ class _MessageBubbleState extends State<MessageBubble>
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.06),
+                          color: Colors.black.withValues(
+                            alpha: p.brightness == Brightness.dark ? 0.3 : 0.06,
+                          ),
                           blurRadius: 2,
                           offset: const Offset(0, 1),
                         ),
@@ -152,10 +155,10 @@ class _MessageBubbleState extends State<MessageBubble>
                           alignment: Alignment.centerLeft,
                           child: SelectableText(
                             message.body,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 15.5,
                               height: 1.3,
-                              color: Color(0xFF111B21),
+                              color: p.bubbleText,
                             ),
                           ),
                         ),
@@ -165,9 +168,9 @@ class _MessageBubbleState extends State<MessageBubble>
                           children: [
                             Text(
                               clockTime(message.createdAt),
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 11,
-                                color: Colors.black45,
+                                color: p.bubbleMeta,
                               ),
                             ),
                             if (isMe) ...[
@@ -206,20 +209,21 @@ class _MessageBubbleState extends State<MessageBubble>
   }
 
   Widget _dayChip() {
+    final p = AppPalette.of(context);
     return Center(
       child: Container(
         margin: const EdgeInsets.symmetric(vertical: 8),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.85),
+          color: p.card.withValues(alpha: 0.9),
           borderRadius: BorderRadius.circular(12),
         ),
         child: Text(
           dayLabel(widget.message.createdAt),
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.w600,
-            color: Colors.black54,
+            color: p.sub,
           ),
         ),
       ),
@@ -282,21 +286,26 @@ class _ReactionChipState extends State<ReactionChip>
           child: child,
         );
       },
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFD7DDE5)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.08),
-              blurRadius: 4,
-              offset: const Offset(0, 1),
+      child: Builder(
+        builder: (context) {
+          final p = AppPalette.of(context);
+          return Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            decoration: BoxDecoration(
+              color: p.reactionBg,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: p.reactionBorder),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.08),
+                  blurRadius: 4,
+                  offset: const Offset(0, 1),
+                ),
+              ],
             ),
-          ],
-        ),
-        child: Text(widget.emoji, style: const TextStyle(fontSize: 16)),
+            child: Text(widget.emoji, style: const TextStyle(fontSize: 16)),
+          );
+        },
       ),
     );
   }

@@ -27,14 +27,15 @@ class _NewsCardState extends State<NewsCard> {
   @override
   Widget build(BuildContext context) {
     final item = widget.item;
-    final accent = _accentFor(item.source);
+    final p = AppPalette.of(context);
+    final accent = _accentFor(p, item.source);
 
     return AnimatedScale(
       scale: _pressed ? 0.975 : 1,
       duration: const Duration(milliseconds: 110),
       curve: Curves.easeOut,
       child: Material(
-        color: Colors.white,
+        color: p.card,
         elevation: 0,
         borderRadius: BorderRadius.circular(18),
         clipBehavior: Clip.antiAlias,
@@ -89,21 +90,18 @@ class _NewsCardState extends State<NewsCard> {
                     if (item.publishedAt != null)
                       Text(
                         timeAgo(item.publishedAt),
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: Colors.black45,
-                        ),
+                        style: TextStyle(fontSize: 11, color: p.faint),
                       ),
                   ],
                 ),
                 const SizedBox(height: 10),
                 Text(
                   item.title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 16.5,
                     fontWeight: FontWeight.w700,
                     height: 1.32,
-                    color: AppColors.ink,
+                    color: p.ink,
                   ),
                 ),
                 if (item.summary.isNotEmpty) ...[
@@ -115,7 +113,7 @@ class _NewsCardState extends State<NewsCard> {
                     style: TextStyle(
                       fontSize: 13,
                       height: 1.4,
-                      color: Colors.black.withValues(alpha: 0.6),
+                      color: p.sub,
                     ),
                   ),
                 ],
@@ -143,15 +141,9 @@ class _NewsCardState extends State<NewsCard> {
   }
 
   /// Every source gets the same colour every time, picked from a small set.
-  static Color _accentFor(String source) {
-    const palette = [
-      Color(0xFF1E5AA8),
-      Color(0xFFD62828),
-      Color(0xFF128C7E),
-      Color(0xFF7B3FA0),
-      Color(0xFFB4610A),
-      Color(0xFF0F6E9C),
-    ];
+  /// The set comes from the palette, so it stays readable in dark mode.
+  static Color _accentFor(AppPalette p, String source) {
+    final palette = p.accent;
     return palette[source.hashCode.abs() % palette.length];
   }
 }

@@ -7,6 +7,7 @@ import '../core/theme.dart';
 import '../core/utils.dart';
 import '../models/chat_message.dart';
 import '../services/chat_service.dart';
+import '../widgets/app_menu_button.dart';
 import '../widgets/emoji_picker.dart';
 import '../widgets/message_bubble.dart';
 import '../widgets/pop_in.dart';
@@ -258,13 +259,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   /// Long-press on a bubble: five emoji reactions + Delete message.
   Future<void> _showMessageActions(ChatMessage message) async {
+    final sheetPalette = AppPalette.of(context);
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: sheetPalette.sheetBg,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
       builder: (sheetContext) {
+        final sp = AppPalette.of(sheetContext);
         return SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
@@ -275,7 +278,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   width: 36,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: Colors.black12,
+                    color: sp.muted,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -300,7 +303,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
                               color: message.reaction == _reactionEmojis[i]
-                                  ? const Color(0xFFE7F3EE)
+                                  ? AppColors.chatGreen.withValues(alpha: 0.18)
                                   : Colors.transparent,
                             ),
                             child: Text(
@@ -395,9 +398,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 4),
-              const Text(
+              Text(
                 'Only 2 people can be in this room.',
-                style: TextStyle(fontSize: 13, color: Colors.black54),
+                style: TextStyle(fontSize: 13, color: AppPalette.of(context).sub),
               ),
               const SizedBox(height: 14),
               const Text(
@@ -426,7 +429,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 style: TextStyle(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 4),
-              const Text(
+              Text(
                 'When a new message arrives, ONE older message that the other '
                 'person has already seen is deleted silently - the oldest one. '
                 'Your own messages never delete each other, so a long message '
@@ -434,7 +437,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 'deleted. Long-press a message for emoji reactions or Delete.',
                 style: TextStyle(
                   fontSize: 13,
-                  color: Colors.black54,
+                  color: AppPalette.of(context).sub,
                   height: 1.35,
                 ),
               ),
@@ -479,8 +482,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final online = isOnline(_partnerLastSeen);
 
+    final p = AppPalette.of(context);
+
     return Scaffold(
-      backgroundColor: AppColors.chatBg,
+      backgroundColor: p.chatBg,
       appBar: AppBar(
         titleSpacing: 0,
         title: Row(
@@ -510,7 +515,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       decoration: BoxDecoration(
                         color: const Color(0xFF25D366),
                         shape: BoxShape.circle,
-                        border: Border.all(color: AppColors.navy, width: 2),
+                        border: Border.all(color: p.headerTop, width: 2),
                       ),
                     ),
                   ),
@@ -562,30 +567,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   )
                 : const Icon(Icons.refresh),
           ),
-          PopupMenuButton<String>(
-            icon: const Icon(Icons.more_vert),
-            onSelected: (value) {
-              if (value == 'info') _showRoomInfo();
-              if (value == 'settings') _openSettings();
-            },
-            itemBuilder: (context) => const [
-              PopupMenuItem(
-                value: 'info',
-                child: ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.info_outline),
-                  title: Text('Room info'),
-                ),
-              ),
-              PopupMenuItem(
-                value: 'settings',
-                child: ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.settings_outlined),
-                  title: Text('Settings'),
-                ),
-              ),
-            ],
+          AppMenuButton(
+            onRoomInfo: _showRoomInfo,
+            onSettings: _openSettings,
           ),
         ],
       ),
@@ -599,6 +583,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   Widget _buildMessages() {
+    final p = AppPalette.of(context);
+
     if (_loading) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -610,19 +596,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(
-                Icons.wifi_off_rounded,
-                size: 46,
-                color: Colors.black26,
-              ),
+              Icon(Icons.wifi_off_rounded, size: 46, color: p.muted),
               const SizedBox(height: 12),
-              const Text(
+              Text(
                 'Check your internet connection',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.ink,
+                  color: p.ink,
                 ),
               ),
               const SizedBox(height: 14),
@@ -637,7 +619,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     : const Icon(Icons.refresh),
                 label: const Text('Refresh'),
                 style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.navy,
+                  backgroundColor: p.button,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 22,
                     vertical: 14,
@@ -657,18 +639,18 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.lock_outline, size: 44, color: Colors.black26),
+              Icon(Icons.lock_outline, size: 44, color: p.muted),
               const SizedBox(height: 12),
               Text(
                 'No messages yet. Say hi to $_partnerName.',
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 15, color: Colors.black54),
+                style: TextStyle(fontSize: 15, color: p.sub),
               ),
               const SizedBox(height: 8),
-              const Text(
+              Text(
                 'Messages vanish once both of you have seen them and a new message is sent.',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12.5, color: Colors.black38),
+                style: TextStyle(fontSize: 12.5, color: p.faint),
               ),
             ],
           ),
@@ -698,13 +680,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFFF3CD),
+                  color: p.noticeBg,
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Text(
+                child: Text(
                   'Messages vanish one at a time after both of you have seen them. Long-press a message for reactions or Delete.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 11.5, color: Color(0xFF6B5400)),
+                  style: TextStyle(fontSize: 11.5, color: p.noticeText),
                 ),
               ),
             ),
@@ -732,10 +714,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   Widget _buildInputBar() {
+    final p = AppPalette.of(context);
     return SafeArea(
       top: false,
       child: Container(
-        color: AppColors.chatBg,
+        color: p.chatBg,
         padding: const EdgeInsets.fromLTRB(4, 4, 8, 8),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.end,
@@ -756,7 +739,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 onSubmitted: (_) => _send(),
                 decoration: InputDecoration(
                   hintText: 'Message',
-                  fillColor: Colors.white,
+                  fillColor: p.inputBg,
                   contentPadding: const EdgeInsets.symmetric(
                     horizontal: 16,
                     vertical: 12,

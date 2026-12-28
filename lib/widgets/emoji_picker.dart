@@ -151,7 +151,7 @@ Future<void> showEmojiPicker({
 }) {
   return showModalBottomSheet<void>(
     context: context,
-    backgroundColor: Colors.white,
+    backgroundColor: AppPalette.of(context).sheetBg,
     isScrollControlled: true,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -192,6 +192,7 @@ class _EmojiPickerSheetState extends State<EmojiPickerSheet> {
   @override
   Widget build(BuildContext context) {
     final height = MediaQuery.of(context).size.height * 0.62;
+    final p = AppPalette.of(context);
 
     return SafeArea(
       top: false,
@@ -204,7 +205,7 @@ class _EmojiPickerSheetState extends State<EmojiPickerSheet> {
               width: 38,
               height: 4,
               decoration: BoxDecoration(
-                color: Colors.black12,
+                color: p.muted,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -212,12 +213,12 @@ class _EmojiPickerSheetState extends State<EmojiPickerSheet> {
               padding: const EdgeInsets.fromLTRB(16, 10, 8, 4),
               child: Row(
                 children: [
-                  const Text(
+                  Text(
                     'Emojis',
                     style: TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w800,
-                      color: AppColors.ink,
+                      color: p.ink,
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -255,13 +256,13 @@ class _EmojiPickerSheetState extends State<EmojiPickerSheet> {
                 ],
               ),
             ),
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
                   'Tap an emoji to send it as a message',
-                  style: TextStyle(fontSize: 12, color: Colors.black54),
+                  style: TextStyle(fontSize: 12, color: p.sub),
                 ),
               ),
             ),
@@ -284,9 +285,7 @@ class _EmojiPickerSheetState extends State<EmojiPickerSheet> {
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        color: selected
-                            ? AppColors.navy
-                            : const Color(0xFFF1F4F9),
+                        color: selected ? p.button : p.chipSoft,
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Row(
@@ -304,7 +303,7 @@ class _EmojiPickerSheetState extends State<EmojiPickerSheet> {
                               fontWeight: selected
                                   ? FontWeight.w800
                                   : FontWeight.w600,
-                              color: selected ? Colors.white : AppColors.ink,
+                              color: selected ? Colors.white : p.ink,
                             ),
                           ),
                         ],
