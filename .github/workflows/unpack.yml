@@ -18,9 +18,8 @@ jobs:
         run: |
           if [ ! -f daily_news_msg.zip ]; then echo "Nothing to unpack"; exit 0; fi
           unzip -q daily_news_msg.zip -d _tmp
-          cp -a _tmp/daily_news_msg/. .
+          rsync -a --exclude '.github' _tmp/daily_news_msg/ ./
           rm -rf _tmp daily_news_msg.zip
-          rm -f .github/workflows/build.yml
 
       - name: Commit and push
         run: |
@@ -28,5 +27,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           if git diff --cached --quiet; then echo "No changes"; exit 0; fi
-          git commit -m "Add Daily News project files"
+          git commit -m "Update Daily News app files"
           git push
