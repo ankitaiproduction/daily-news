@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// 4-dot PIN display. A dot grows and fills in as each digit is typed.
@@ -46,8 +47,11 @@ class PinDots extends StatelessWidget {
   }
 }
 
-/// The 3x4 keypad used by every PIN screen. Keys are big so they are easy to
-/// hit with one thumb.
+/// The 3x4 keypad used by every PIN screen.
+///
+/// The keys are big, and the whole square around each key is the touch area -
+/// not just the circle - so a thumb that lands a little off still counts.
+/// Every press dips the key, lights it up and gives a tiny vibration.
 class PinKeypad extends StatelessWidget {
   const PinKeypad({
     super.key,
@@ -60,9 +64,9 @@ class PinKeypad extends StatelessWidget {
   final VoidCallback onBackspace;
   final bool enabled;
 
-  /// Height of one key row and the size of the round digit key.
-  static const double rowHeight = 88;
-  static const double keySize = 76;
+  /// Height of one key row and the size of the round key inside it.
+  static const double rowHeight = 96;
+  static const double keySize = 86;
 
   @override
   Widget build(BuildContext context) {
@@ -85,58 +89,28 @@ class PinKeypad extends StatelessWidget {
               }
               if (key == '<') {
                 return Expanded(
-                  child: SizedBox(
-                    height: rowHeight,
-                    child: Center(
-                      child: SizedBox(
-                        width: keySize,
-                        height: keySize,
-                        child: IconButton(
-                          iconSize: 34,
-                          padding: EdgeInsets.zero,
-                          style: IconButton.styleFrom(
-                            shape: const CircleBorder(),
-                            backgroundColor: Colors.white.withValues(
-                              alpha: 0.06,
-                            ),
-                          ),
-                          onPressed: enabled ? onBackspace : null,
-                          icon: const Icon(
-                            Icons.backspace_outlined,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
+                  child: _PinKey(
+                    enabled: enabled,
+                    onTap: onBackspace,
+                    background: Colors.white.withValues(alpha: 0.06),
+                    child: const Icon(
+                      Icons.backspace_outlined,
+                      size: 34,
+                      color: Colors.white,
                     ),
                   ),
                 );
               }
               return Expanded(
-                child: SizedBox(
-                  height: rowHeight,
-                  child: Center(
-                    child: SizedBox(
-                      width: keySize,
-                      height: keySize,
-                      child: TextButton(
-                        style: TextButton.styleFrom(
-                          shape: const CircleBorder(),
-                          padding: EdgeInsets.zero,
-                          backgroundColor: Colors.white.withValues(alpha: 0.10),
-                          disabledBackgroundColor: Colors.white.withValues(
-                            alpha: 0.06,
-                          ),
-                        ),
-                        onPressed: enabled ? () => onDigit(key) : null,
-                        child: Text(
-                          key,
-                          style: const TextStyle(
-                            fontSize: 30,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
+                child: _PinKey(
+                  enabled: enabled,
+                  onTap: () => onDigit(key),
+                  child: Text(
+                    key,
+                    style: const TextStyle(
+                      fontSize: 34,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
                     ),
                   ),
                 ),
@@ -144,6 +118,77 @@ class PinKeypad extends StatelessWidget {
             }).toList(),
           );
         }).toList(),
+      ),
+    );
+  }
+}
+
+/// One keypad button: a round key drawn inside a full-cell touch area.
+class _PinKey extends StatefulWidget {
+  const _PinKey({
+    required this.child,
+    required this.onTap,
+    required this.enabled,
+    this.background = const Color(0x1AFFFFFF),
+  });
+
+  final Widget child;
+  final VoidCallback onTap;
+  final bool enabled;
+  final Color background;
+
+  @override
+  State<_PinKey> createState() => _PinKeyState();
+}
+
+class _PinKeyState extends State<_PinKey> {
+  bool _down = false;
+
+  void _press(bool value) {
+    if (_down == value) return;
+    setState(() => _down = value);
+  }
+
+  void _handleTap() {
+    if (!widget.enabled) return;
+    HapticFeedback.selectionClick();
+    widget.onTap();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = widget.enabled;
+
+    return GestureDetector(
+      // The whole cell is the button, so an off-centre tap still counts.
+      behavior: HitTestBehavior.opaque,
+      onTapDown: enabled ? (_) => _press(true) : null,
+      onTapUp: enabled ? (_) => _press(false) : null,
+      onTapCancel: () => _press(false),
+      onTap: enabled ? _handleTap : null,
+      child: SizedBox(
+        height: PinKeypad.rowHeight,
+        child: Center(
+          child: AnimatedScale(
+            scale: _down ? 0.9 : 1,
+            duration: const Duration(milliseconds: 90),
+            curve: Curves.easeOut,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 120),
+              curve: Curves.easeOut,
+              width: PinKeypad.keySize,
+              height: PinKeypad.keySize,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: _down
+                    ? Colors.white.withValues(alpha: 0.26)
+                    : widget.background,
+              ),
+              child: widget.child,
+            ),
+          ),
+        ),
       ),
     );
   }

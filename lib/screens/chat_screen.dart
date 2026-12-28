@@ -7,6 +7,7 @@ import '../core/theme.dart';
 import '../core/utils.dart';
 import '../models/chat_message.dart';
 import '../services/chat_service.dart';
+import '../widgets/emoji_picker.dart';
 import '../widgets/message_bubble.dart';
 import '../widgets/pop_in.dart';
 import 'settings_screen.dart';
@@ -255,58 +256,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// The five reactions shown when a message is long-pressed.
   static const List<String> _reactionEmojis = ['❤️', '😂', '😮', '😢', '👍'];
 
-  /// Emojis in the pad that opens from the button left of the text field.
-  static const List<String> _emojiPad = [
-    '😀',
-    '😁',
-    '😂',
-    '🤣',
-    '😊',
-    '😍',
-    '🥰',
-    '😘',
-    '😎',
-    '🤔',
-    '😅',
-    '😭',
-    '😡',
-    '🥺',
-    '😴',
-    '🙏',
-    '👍',
-    '👎',
-    '👌',
-    '🤝',
-    '👏',
-    '💪',
-    '❤️',
-    '💔',
-    '🔥',
-    '🎉',
-    '✅',
-    '💯',
-    '✨',
-    '😉',
-    '😋',
-    '🤗',
-    '😜',
-    '🥳',
-    '😇',
-    '😬',
-    '🤫',
-    '🤩',
-    '😌',
-    '😢',
-    '😱',
-    '😤',
-    '🤤',
-    '🤷',
-    '🙈',
-    '👀',
-    '🌙',
-    '☀️',
-  ];
-
   /// Long-press on a bubble: five emoji reactions + Delete message.
   Future<void> _showMessageActions(ChatMessage message) async {
     await showModalBottomSheet<void>(
@@ -403,79 +352,20 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
-  /// Emoji pad: tapping an emoji adds it to the message box.
+  /// Emoji button: opens the sectioned emoji sheet. Every tap sends that
+  /// emoji straight away as a message - nothing is typed into the box.
   Future<void> _openEmojiPicker() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
-      builder: (sheetContext) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        'Tap an emoji to add it to your message',
-                        style: TextStyle(fontSize: 12, color: Colors.black54),
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () => Navigator.of(sheetContext).pop(),
-                      child: const Text('Done'),
-                    ),
-                  ],
-                ),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 300),
-                  child: GridView.builder(
-                    shrinkWrap: true,
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 8,
-                          mainAxisSpacing: 2,
-                          crossAxisSpacing: 2,
-                        ),
-                    itemCount: _emojiPad.length,
-                    itemBuilder: (context, index) {
-                      final emoji = _emojiPad[index];
-                      return PopIn(
-                        delay: Duration(milliseconds: (index % 16) * 18),
-                        duration: const Duration(milliseconds: 320),
-                        child: TapBounce(
-                          pressedScale: 1.35,
-                          onTap: () {
-                            final text = _input.text + emoji;
-                            _input.value = TextEditingValue(
-                              text: text,
-                              selection: TextSelection.collapsed(
-                                offset: text.length,
-                              ),
-                            );
-                          },
-                          child: Center(
-                            child: Text(
-                              emoji,
-                              style: const TextStyle(fontSize: 24),
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
+    // Put the keyboard away so the sheet has the whole screen to itself.
+    FocusScope.of(context).unfocus();
+    await showEmojiPicker(context: context, onSend: _sendEmoji);
+  }
+
+  Future<void> _sendEmoji(String emoji) async {
+    try {
+      await ChatService.sendMessage(widget.roomId, emoji);
+    } catch (_) {
+      _toast('Message not sent. Check your internet connection.');
+    }
   }
 
   Future<void> _openSettings() async {

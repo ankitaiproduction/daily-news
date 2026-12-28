@@ -311,7 +311,7 @@ class _PinScreenState extends State<PinScreen> {
             ),
             if (_ready)
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
+                padding: const EdgeInsets.symmetric(horizontal: 6),
                 child: PinKeypad(
                   onDigit: _onDigit,
                   onBackspace: _onBackspace,
