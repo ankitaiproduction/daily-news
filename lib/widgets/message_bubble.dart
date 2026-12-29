@@ -1,8 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/links.dart';
 import '../core/theme.dart';
 import '../core/utils.dart';
 import '../models/chat_message.dart';
+import 'link_preview.dart';
+import 'message_text.dart';
 
 /// WhatsApp-style bubble: green on the right (me), white on the left.
 /// Inside: text, time, and the tick state
@@ -104,7 +107,10 @@ class _MessageBubbleState extends State<MessageBubble>
     final message = widget.message;
     final isMe = widget.isMe;
     final p = AppPalette.of(context);
-    final bubbleColor = isMe ? p.bubbleOut : p.bubbleIn;
+    final body = message.body.trim();
+
+    // One to three emoji and nothing else: shown big, like WhatsApp does.
+    final jumbo = isJumboEmoji(body);
 
     return FadeTransition(
       opacity: _fade,
@@ -121,67 +127,9 @@ class _MessageBubbleState extends State<MessageBubble>
                 alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
                 child: GestureDetector(
                   onLongPress: widget.onLongPress,
-                  child: Container(
-                    constraints: const BoxConstraints(maxWidth: 300),
-                    margin: EdgeInsets.only(
-                      top: 3,
-                      bottom: 3,
-                      left: isMe ? 48 : 8,
-                      right: isMe ? 8 : 48,
-                    ),
-                    padding: const EdgeInsets.fromLTRB(12, 8, 10, 6),
-                    decoration: BoxDecoration(
-                      color: bubbleColor,
-                      borderRadius: BorderRadius.only(
-                        topLeft: const Radius.circular(16),
-                        topRight: const Radius.circular(16),
-                        bottomLeft: Radius.circular(isMe ? 16 : 3),
-                        bottomRight: Radius.circular(isMe ? 3 : 16),
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(
-                            alpha: p.brightness == Brightness.dark ? 0.3 : 0.06,
-                          ),
-                          blurRadius: 2,
-                          offset: const Offset(0, 1),
-                        ),
-                      ],
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: SelectableText(
-                            message.body,
-                            style: TextStyle(
-                              fontSize: 15.5,
-                              height: 1.3,
-                              color: p.bubbleText,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              clockTime(message.createdAt),
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: p.bubbleMeta,
-                              ),
-                            ),
-                            if (isMe) ...[
-                              const SizedBox(width: 4),
-                              MessageTicks(message: message),
-                            ],
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
+                  child: jumbo
+                      ? _jumboBubble(context, body, isMe, p)
+                      : _bubble(context, body, isMe, p),
                 ),
               ),
               Align(
@@ -204,6 +152,137 @@ class _MessageBubbleState extends State<MessageBubble>
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  /// The normal bubble. It is only as wide as its content: a short "Hi" gets
+  /// a small bubble, a long message fills the bubble and wraps.
+  Widget _bubble(BuildContext context, String body, bool isMe, AppPalette p) {
+    final bubbleColor = isMe ? p.bubbleOut : p.bubbleIn;
+    final links = findLinks(body);
+    final single = links.length == 1 && links.first.text == body
+        ? links.first
+        : null;
+
+    final Widget content;
+    if (single != null && single.isYouTube) {
+      content = YoutubePreviewCard(link: single);
+    } else {
+      content = MessageText(
+        body: body,
+        links: links,
+        style: TextStyle(fontSize: 15.5, height: 1.3, color: p.bubbleText),
+        linkColor: p.link,
+        iconColor: p.bubbleMeta,
+      );
+    }
+
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 300),
+      margin: EdgeInsets.only(
+        top: 3,
+        bottom: 3,
+        left: isMe ? 48 : 8,
+        right: isMe ? 8 : 48,
+      ),
+      padding: const EdgeInsets.fromLTRB(12, 8, 10, 6),
+      decoration: BoxDecoration(
+        color: bubbleColor,
+        borderRadius: BorderRadius.only(
+          topLeft: const Radius.circular(16),
+          topRight: const Radius.circular(16),
+          bottomLeft: Radius.circular(isMe ? 16 : 3),
+          bottomRight: Radius.circular(isMe ? 3 : 16),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(
+              alpha: p.brightness == Brightness.dark ? 0.3 : 0.06,
+            ),
+            blurRadius: 2,
+            offset: const Offset(0, 1),
+          ),
+        ],
+      ),
+      child: IntrinsicWidth(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            content,
+            const SizedBox(height: 3),
+            Row(
+              mainAxisSize: MainAxisSize.max,
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                Text(
+                  clockTime(widget.message.createdAt),
+                  style: TextStyle(fontSize: 11, color: p.bubbleMeta),
+                ),
+                if (isMe) ...[
+                  const SizedBox(width: 4),
+                  MessageTicks(message: widget.message),
+                ],
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// One to three emoji: no bubble around them, just the big emoji and the
+  /// time (with the ticks) in a small pill underneath.
+  Widget _jumboBubble(
+    BuildContext context,
+    String body,
+    bool isMe,
+    AppPalette p,
+  ) {
+    final bubbleColor = isMe ? p.bubbleOut : p.bubbleIn;
+
+    return Container(
+      margin: EdgeInsets.only(
+        top: 3,
+        bottom: 3,
+        left: isMe ? 48 : 8,
+        right: isMe ? 8 : 48,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: isMe
+            ? CrossAxisAlignment.end
+            : CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            child: Text(
+              body,
+              style: const TextStyle(fontSize: 46, height: 1.15),
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+            decoration: BoxDecoration(
+              color: bubbleColor,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  clockTime(widget.message.createdAt),
+                  style: TextStyle(fontSize: 11, color: p.bubbleMeta),
+                ),
+                if (isMe) ...[
+                  const SizedBox(width: 4),
+                  MessageTicks(message: widget.message),
+                ],
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

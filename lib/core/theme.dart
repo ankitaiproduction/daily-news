@@ -178,6 +178,11 @@ class AppPalette {
   /// The main button colour: navy on a light page, brighter blue on a dark one.
   Color get button => brightness == Brightness.dark ? AppColors.blue : AppColors.navy;
 
+  /// Links inside a chat bubble.
+  Color get link => brightness == Brightness.dark
+      ? const Color(0xFF8AB4F8)
+      : const Color(0xFF0B57D0);
+
   static AppPalette of(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark ? dark : light;
 }

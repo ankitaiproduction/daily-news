@@ -1,5 +1,16 @@
 # Daily News - what's new
 
+## 1.5.0
+
+- **Chat bubbles fit the message** - a short "Hi" gets a small bubble, a long
+  message fills the bubble and wraps.
+- **Big emoji** - a message that is only one to three emoji shows them large,
+  with the time and ticks in a small pill underneath.
+- **Link previews** - a YouTube link shows the video picture, title and site
+  name like WhatsApp. Other links are tappable and open in the browser.
+- **Suspicious links are not tappable** - an unknown or suspicious link stays
+  plain text with an (i) button that explains why.
+
 ## 1.4.0
 
 - **Update from inside the app** - when a new APK is published, Daily News shows
