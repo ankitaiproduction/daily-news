@@ -1,4 +1,4 @@
-name: Build Daily News (Android APK + iOS)
+name: Build Daily News (Android APK + iOS + web)
 
 on:
   push:
@@ -7,6 +7,9 @@ on:
     workflows: [ "Unpack project" ]
     types: [ completed ]
   workflow_dispatch:
+  # Every 30 minutes the web copy of the news is refreshed (web job only).
+  schedule:
+    - cron: '*/30 * * * *'
 
 permissions:
   contents: write
@@ -15,11 +18,13 @@ permissions:
 # This keeps only the newest run, so one upload = one build = one Mac job.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A timed news refresh must not cancel a build that is already running.
+  cancel-in-progress: ${{ github.event_name != 'schedule' }}
 
 jobs:
   android:
     name: Android APK
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.ver.outputs.version }}
@@ -68,6 +73,7 @@ jobs:
 
   ios:
     name: iOS build (no code signing)
+    if: github.event_name != 'schedule'
     # Apple-silicon macos-latest is badly over-subscribed right now and jobs
     # sit in the queue for 15+ minutes; the Intel image starts straight away.
     runs-on: macos-15-intel
@@ -99,7 +105,7 @@ jobs:
     name: Publish the release (in-app update reads this)
     runs-on: ubuntu-latest
     needs: [ android ]
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.event_name != 'schedule'
     steps:
       - uses: actions/checkout@v4
 
@@ -139,3 +145,57 @@ jobs:
               --notes "$NOTES" \
               --latest
           fi
+
+  web:
+    name: Web app (GitHub Pages)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.4'
+          channel: stable
+          cache: true
+
+      - name: Read the version
+        id: ver
+        run: |
+          VERSION=$(sed -n 's/^version: *\([0-9][0-9.]*\).*/\1/p' pubspec.yaml | head -1)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Get packages
+        run: flutter pub get
+
+      # --base-href must match the repository name (Pages serves at /daily-news/).
+      # --no-web-resources-cdn keeps canvaskit inside the build, so the page
+      # never asks a third-party server for anything.
+      - name: Build the web app
+        run: |
+          flutter build web --release --no-web-resources-cdn \
+            --base-href /daily-news/ \
+            --dart-define=APP_VERSION=${{ steps.ver.outputs.version }} \
+            --dart-define=SUPABASE_URL=${{ vars.SUPABASE_URL }} \
+            --dart-define=SUPABASE_ANON_KEY=${{ vars.SUPABASE_ANON_KEY }}
+
+      # A browser cannot read the RSS feeds (no CORS header), so the feeds are
+      # downloaded here and saved next to the app as news/<category>.json.
+      - name: Fetch the news for the web app
+        run: python3 tools/fetch_news.py build/web/news
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+      - name: Deploy to GitHub Pages
+        id: deploy
+        uses: actions/deploy-pages@v4
