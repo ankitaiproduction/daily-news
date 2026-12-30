@@ -1,5 +1,9 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:msg/core/links.dart';
+import 'package:msg/services/news_service.dart';
 
 void main() {
   group('links', () {
@@ -73,6 +77,44 @@ void main() {
       expect(findLinks('Hi, how are you?'), isEmpty);
       expect(findLinks('the file is report.txt'), isEmpty);
       expect(findLinks('3.5 crore'), isEmpty);
+    });
+  });
+
+  group('web news json', () {
+    test('reads the items the fetch script writes', () {
+      final items = NewsService.parseWebJson(jsonEncode({
+        'category': 'Top',
+        'updatedAt': '2026-12-30T10:00:00Z',
+        'items': [
+          {
+            'title': 'India wins the series',
+            'link': 'https://example.com/a',
+            'source': 'The Hindu',
+            'summary': 'The last ball settled it.',
+            'publishedAt': '2026-12-30T09:30:00+05:30',
+          },
+          {'title': '', 'link': 'https://example.com/empty'},
+        ],
+      }));
+      expect(items.length, 1);
+      expect(items.first.title, 'India wins the series');
+      expect(items.first.source, 'The Hindu');
+      expect(items.first.summary, 'The last ball settled it.');
+      expect(items.first.publishedAt, isNotNull);
+    });
+
+    test('a broken file gives no news instead of crashing', () {
+      expect(NewsService.parseWebJson('not json'), isEmpty);
+      expect(NewsService.parseWebJson('{"items": "nope"}'), isEmpty);
+    });
+
+    test('the script output matches what the app reads', () {
+      final file = File('build/web/news/top.json');
+      if (!file.existsSync()) return; // only after a web build + fetch
+      final items = NewsService.parseWebJson(file.readAsStringSync());
+      expect(items, isNotEmpty);
+      expect(items.first.title, isNotEmpty);
+      expect(items.first.link, startsWith('http'));
     });
   });
 

@@ -1,11 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
-import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
 import '../core/app_config.dart';
+import 'update_installer.dart';
 
 /// One published release of the app.
 class AppUpdate {
@@ -47,8 +46,6 @@ class UpdateException implements Exception {
 /// attached to it. So a new APK on GitHub is all this needs to find.
 class UpdateService {
   static const String repo = 'ankitaiproduction/daily-news';
-
-  static const MethodChannel _channel = MethodChannel('daily_news/update');
 
   static const Map<String, String> _headers = {
     'Accept': 'application/vnd.github+json',
@@ -127,76 +124,25 @@ class UpdateService {
     );
   }
 
-  /// Downloads the APK into the app's own folder and returns the file.
-  static Future<File> downloadApk(
+  /// Downloads the APK into the app's own folder and returns its path.
+  static Future<String> downloadApk(
     AppUpdate update, {
     void Function(double progress)? onProgress,
   }) async {
     final url = update.downloadUrl;
     if (url == null) throw const UpdateException('This release has no APK.');
-
-    final dir = Directory(await _installDir());
-    if (!await dir.exists()) await dir.create(recursive: true);
-
-    final file = File('${dir.path}/daily-news-${update.version}.apk');
-    if (await file.exists()) await file.delete();
-
-    final client = http.Client();
-    IOSink? sink;
-    try {
-      final request = http.Request('GET', Uri.parse(url))
-        ..headers.addAll(const {'User-Agent': 'DailyNews-Android'});
-      final response = await client
-          .send(request)
-          .timeout(const Duration(seconds: 30));
-
-      if (response.statusCode != 200) {
-        throw UpdateException('Download failed (${response.statusCode})');
-      }
-
-      final total = response.contentLength ?? update.sizeBytes;
-      sink = file.openWrite();
-      var received = 0;
-
-      await for (final chunk in response.stream) {
-        sink.add(chunk);
-        received += chunk.length;
-        if (onProgress != null && total > 0) {
-          onProgress(received / total);
-        }
-      }
-      await sink.flush();
-      await sink.close();
-      sink = null;
-      return file;
-    } finally {
-      try {
-        await sink?.close();
-      } catch (_) {
-        // already closed
-      }
-      client.close();
-    }
+    return UpdateInstaller.download(
+      url,
+      version: update.version,
+      expectedSize: update.sizeBytes,
+      onProgress: onProgress,
+    );
   }
 
-  /// Asks Android to show the install screen for [apk].
+  /// Asks Android to show the install screen for the downloaded APK.
   /// Returns 'started', or 'permission' when the person must first allow
   /// "install unknown apps" for Daily News.
-  static Future<String> installApk(File apk) async {
-    final result = await _channel.invokeMethod<String>(
-      'install',
-      {'path': apk.path},
-    );
-    return result ?? 'started';
-  }
-
-  static Future<String> _installDir() async {
-    final path = await _channel.invokeMethod<String>('apkDir');
-    if (path == null || path.isEmpty) {
-      throw const UpdateException('Could not find a folder for the update.');
-    }
-    return path;
-  }
+  static Future<String> installApk(String path) => UpdateInstaller.install(path);
 
   /// Release notes come as markdown; keep them readable as plain text.
   static String _cleanNotes(String body) {

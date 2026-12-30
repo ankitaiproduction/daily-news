@@ -1,5 +1,12 @@
 # Daily News - what's new
 
+## 1.6.0
+
+- **Daily News in the browser** - the same app now runs on the web, so iPhone
+  users can open it from a link: https://ankitaiproduction.github.io/daily-news/
+- The web page is the same app: news, chat, emoji, link previews and the
+  theme switcher. Nothing changes on Android.
+
 ## 1.5.0
 
 - **Chat bubbles fit the message** - a short "Hi" gets a small bubble, a long

@@ -24,7 +24,7 @@ class AppConfig {
   /// The build workflow passes it from pubspec.yaml, so it can never drift.
   static const String appVersion = String.fromEnvironment(
     'APP_VERSION',
-    defaultValue: '1.5.0',
+    defaultValue: '1.6.0',
   );
 
   /// True once both Supabase values have been filled in.

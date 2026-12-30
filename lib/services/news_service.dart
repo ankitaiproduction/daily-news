@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 import 'package:xml/xml.dart';
@@ -142,7 +142,9 @@ class NewsService {
       return cached;
     }
 
-    final items = await _load(category);
+    // A browser cannot read the RSS feeds (they send no CORS header), so the
+    // web build reads the copy the deploy job saved next to the app.
+    final items = kIsWeb ? await _loadWeb(category) : await _load(category);
     if (items.isNotEmpty) {
       final result = NewsFeedResult(
         items: items,
@@ -161,6 +163,52 @@ class NewsService {
       );
     }
     return const NewsFeedResult(items: [], updatedAt: null, fresh: false);
+  }
+
+  /// The web copy of a category, saved as news/<label>.json by the deploy job.
+  Future<List<NewsItem>> _loadWeb(NewsCategory category) async {
+    try {
+      final uri = Uri.base.resolve('news/${category.label.toLowerCase()}.json');
+      final res = await _client.get(uri).timeout(_requestTimeout);
+      if (res.statusCode != 200) return const [];
+      return parseWebJson(utf8.decode(res.bodyBytes));
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Reads the JSON that tools/fetch_news.py writes for the web build.
+  /// Public so the format can be unit tested without the network.
+  static List<NewsItem> parseWebJson(String jsonText) {
+    final Object? json;
+    try {
+      json = jsonDecode(jsonText);
+    } catch (_) {
+      return const [];
+    }
+    if (json is! Map) return const [];
+    final list = json['items'];
+    if (list is! List) return const [];
+
+    final items = <NewsItem>[];
+    for (final raw in list) {
+      if (raw is! Map) continue;
+      final title = (raw['title'] ?? '').toString().trim();
+      final link = (raw['link'] ?? '').toString().trim();
+      if (title.isEmpty || link.isEmpty) continue;
+      items.add(
+        NewsItem(
+          title: title,
+          link: link,
+          source: (raw['source'] ?? 'Daily News').toString(),
+          summary: (raw['summary'] ?? '').toString(),
+          publishedAt: DateTime.tryParse(
+            (raw['publishedAt'] ?? '').toString(),
+          )?.toLocal(),
+        ),
+      );
+    }
+    return items;
   }
 
   Future<List<NewsItem>> _load(NewsCategory category) async {
@@ -302,14 +350,13 @@ class NewsService {
     if (raw.isEmpty) return null;
     final text = raw.trim();
 
-    try {
-      return HttpDate.parse(text).toLocal();
-    } catch (_) {
-      // not the GMT form - try the next parser
-    }
+    // "GMT" becomes "+0000" so the same parser reads both zone forms.
+    final zoned = text.endsWith(' GMT')
+        ? '${text.substring(0, text.length - 4)} +0000'
+        : text;
 
     try {
-      return _rfc822.parse(text).toLocal();
+      return _rfc822.parse(zoned).toLocal();
     } catch (_) {
       // not the "+0530" form - try the next parser
     }

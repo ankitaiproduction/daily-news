@@ -1,5 +1,5 @@
-import 'dart:io';
-
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -154,7 +154,10 @@ Future<void> showUpdateDialog(BuildContext context, AppUpdate update) async {
 
 Future<void> _downloadAndInstall(BuildContext context, AppUpdate update) async {
   // An iPhone cannot install an APK - open the release page instead.
-  if (!Platform.isAndroid) {
+  // iPhone and the browser cannot install an APK - open the release page.
+  final onAndroid =
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  if (!onAndroid) {
     final uri = Uri.tryParse(update.pageUrl);
     if (uri != null) {
       try {
@@ -185,7 +188,7 @@ Future<void> _downloadAndInstall(BuildContext context, AppUpdate update) async {
   }
 
   try {
-    final file = await UpdateService.downloadApk(
+    final path = await UpdateService.downloadApk(
       update,
       onProgress: (value) {
         if (value.isFinite) progress.value = value.clamp(0.0, 1.0);
@@ -193,7 +196,7 @@ Future<void> _downloadAndInstall(BuildContext context, AppUpdate update) async {
     );
     closeDialog();
 
-    final result = await UpdateService.installApk(file);
+    final result = await UpdateService.installApk(path);
     if (result == 'permission') {
       messenger.showSnackBar(
         const SnackBar(

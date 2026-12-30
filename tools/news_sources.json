@@ -1,0 +1,68 @@
+{
+  "note": "Read by tools/fetch_news.py and mirrored by lib/services/news_service.dart",
+  "categories": [
+    {
+      "label": "Top",
+      "urls": [
+        "https://news.google.com/rss?hl=en-IN&gl=IN&ceid=IN:en",
+        "https://timesofindia.indiatimes.com/rssfeedstopstories.cms",
+        "https://www.thehindu.com/news/national/feeder/default.rss",
+        "https://feeds.feedburner.com/ndtvnews-top-stories"
+      ]
+    },
+    {
+      "label": "India",
+      "urls": [
+        "https://news.google.com/rss/headlines/section/topic/NATION?hl=en-IN&gl=IN&ceid=IN:en",
+        "https://timesofindia.indiatimes.com/rssfeeds/-2128936835.cms",
+        "https://www.thehindu.com/news/national/feeder/default.rss",
+        "https://feeds.feedburner.com/ndtvnews-india-news"
+      ]
+    },
+    {
+      "label": "World",
+      "urls": [
+        "https://news.google.com/rss/headlines/section/topic/WORLD?hl=en-IN&gl=IN&ceid=IN:en",
+        "https://timesofindia.indiatimes.com/rssfeeds/296589292.cms",
+        "https://www.thehindu.com/news/international/feeder/default.rss",
+        "https://feeds.feedburner.com/ndtvnews-world-news"
+      ]
+    },
+    {
+      "label": "Business",
+      "urls": [
+        "https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=en-IN&gl=IN&ceid=IN:en",
+        "https://timesofindia.indiatimes.com/rssfeeds/1898055.cms",
+        "https://www.thehindu.com/business/feeder/default.rss",
+        "https://feeds.feedburner.com/ndtvnews-business"
+      ]
+    },
+    {
+      "label": "Tech",
+      "urls": [
+        "https://news.google.com/rss/headlines/section/topic/TECHNOLOGY?hl=en-IN&gl=IN&ceid=IN:en",
+        "https://timesofindia.indiatimes.com/rssfeeds/66949542.cms",
+        "https://www.thehindu.com/sci-tech/feeder/default.rss",
+        "https://feeds.feedburner.com/gadgets360-latest"
+      ]
+    },
+    {
+      "label": "Sports",
+      "urls": [
+        "https://news.google.com/rss/headlines/section/topic/SPORTS?hl=en-IN&gl=IN&ceid=IN:en",
+        "https://timesofindia.indiatimes.com/rssfeeds/4719148.cms",
+        "https://www.thehindu.com/sport/feeder/default.rss",
+        "https://feeds.feedburner.com/ndtvnews-sports"
+      ]
+    },
+    {
+      "label": "Hindi",
+      "urls": [
+        "https://news.google.com/rss?hl=hi-IN&gl=IN&ceid=IN:hi",
+        "https://www.amarujala.com/rss/breaking-news.xml",
+        "https://navbharattimes.indiatimes.com/rssfeedsdefault.cms",
+        "https://feeds.feedburner.com/ndtvkhabar-latest"
+      ]
+    }
+  ]
+}
